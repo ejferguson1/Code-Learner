@@ -1,4 +1,4 @@
-import { useState, useMemo, Fragment } from "react";
+import { useState, useMemo, Fragment, useEffect } from "react";
 import { useLocation } from "wouter";
 import { PropertyInventoryPanel } from "./property-inventory-panel";
 import { SendRestockDialog } from "./send-restock-dialog";
@@ -69,15 +69,22 @@ function StatusBadge({ status }: { status: string }) {
   );
 }
 
-function OverviewTab({ enabled }: { enabled: boolean }) {
+function OverviewTab({ enabled, setTab }: { enabled: boolean; setTab: (tab: string) => void }) {
   const { data: overview, isLoading } = useGetAdminInventoryOverview({ query: { enabled } });
   const { data: propertiesList } = useListProperties({ query: { enabled } });
   const [expanded, setExpanded] = useState<number | null>(null);
   const [restockTarget, setRestockTarget] = useState<any | null>(null);
+  const [statusFilter, setStatusFilter] = useState<string | null>(null);
   const propEmailMap = useMemo(
     () => Object.fromEntries((propertiesList ?? []).map(p => [p.id, p.managerEmail])),
     [propertiesList]
   );
+
+  const filteredOverview = useMemo(() => {
+    if (!statusFilter) return overview ?? [];
+    if (statusFilter === "attention") return (overview ?? []).filter(p => p.overallStatus === "critical" || p.overallStatus === "unchecked");
+    return (overview ?? []).filter(p => p.overallStatus === statusFilter);
+  }, [overview, statusFilter]);
 
   if (isLoading) {
     return (
@@ -93,10 +100,16 @@ function OverviewTab({ enabled }: { enabled: boolean }) {
   const criticalCount = overview?.filter(p => p.overallStatus === "critical").length ?? 0;
   const uncheckedCount = overview?.filter(p => p.overallStatus === "unchecked").length ?? 0;
 
+  const toggleFilter = (f: string) => setStatusFilter(prev => (prev === f ? null : f));
+
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <Card>
+        <Card
+          className={`cursor-pointer hover:shadow-md transition-all ${statusFilter === null && "ring-0"} hover:border-primary/40`}
+          onClick={() => setTab("properties")}
+          title="Go to Properties"
+        >
           <CardContent className="pt-5">
             <div className="flex items-center gap-3">
               <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center">
@@ -107,9 +120,14 @@ function OverviewTab({ enabled }: { enabled: boolean }) {
                 <p className="text-xs text-muted-foreground">Properties</p>
               </div>
             </div>
+            <p className="text-[10px] text-primary mt-2 font-medium">→ View all properties</p>
           </CardContent>
         </Card>
-        <Card>
+        <Card
+          className={`cursor-pointer hover:shadow-md transition-all ${statusFilter === "ok" ? "ring-2 ring-emerald-400 border-emerald-300" : "hover:border-emerald-300"}`}
+          onClick={() => toggleFilter("ok")}
+          title="Filter: Fully Stocked"
+        >
           <CardContent className="pt-5">
             <div className="flex items-center gap-3">
               <div className="h-10 w-10 rounded-lg bg-emerald-100 flex items-center justify-center">
@@ -120,9 +138,14 @@ function OverviewTab({ enabled }: { enabled: boolean }) {
                 <p className="text-xs text-muted-foreground">Fully Stocked</p>
               </div>
             </div>
+            <p className="text-[10px] text-emerald-600 mt-2 font-medium">{statusFilter === "ok" ? "✓ Filtering below" : "→ Filter inventory"}</p>
           </CardContent>
         </Card>
-        <Card>
+        <Card
+          className={`cursor-pointer hover:shadow-md transition-all ${statusFilter === "low" ? "ring-2 ring-amber-400 border-amber-300" : "hover:border-amber-300"}`}
+          onClick={() => toggleFilter("low")}
+          title="Filter: Low Stock"
+        >
           <CardContent className="pt-5">
             <div className="flex items-center gap-3">
               <div className="h-10 w-10 rounded-lg bg-amber-100 flex items-center justify-center">
@@ -133,9 +156,14 @@ function OverviewTab({ enabled }: { enabled: boolean }) {
                 <p className="text-xs text-muted-foreground">Low Stock</p>
               </div>
             </div>
+            <p className="text-[10px] text-amber-600 mt-2 font-medium">{statusFilter === "low" ? "✓ Filtering below" : "→ Filter inventory"}</p>
           </CardContent>
         </Card>
-        <Card>
+        <Card
+          className={`cursor-pointer hover:shadow-md transition-all ${statusFilter === "attention" ? "ring-2 ring-red-400 border-red-300" : "hover:border-red-300"}`}
+          onClick={() => toggleFilter("attention")}
+          title="Filter: Need Attention"
+        >
           <CardContent className="pt-5">
             <div className="flex items-center gap-3">
               <div className="h-10 w-10 rounded-lg bg-red-100 flex items-center justify-center">
@@ -146,12 +174,28 @@ function OverviewTab({ enabled }: { enabled: boolean }) {
                 <p className="text-xs text-muted-foreground">Need Attention</p>
               </div>
             </div>
+            <p className="text-[10px] text-red-600 mt-2 font-medium">{statusFilter === "attention" ? "✓ Filtering below" : "→ Filter inventory"}</p>
           </CardContent>
         </Card>
       </div>
 
+      {statusFilter && (
+        <div className="flex items-center gap-2 text-sm">
+          <span className="text-muted-foreground">Showing:</span>
+          <span className="font-medium capitalize">
+            {statusFilter === "ok" ? "Fully Stocked" : statusFilter === "low" ? "Low Stock" : "Need Attention"}
+          </span>
+          <button onClick={() => setStatusFilter(null)} className="text-xs text-primary underline ml-1">Clear filter</button>
+        </div>
+      )}
+
       <div className="space-y-3">
-        {(overview ?? []).map(property => {
+        {filteredOverview.length === 0 && (
+          <div className="text-center py-10 text-muted-foreground text-sm border rounded-lg">
+            No properties match this filter.
+          </div>
+        )}
+        {filteredOverview.map(property => {
           const isExpanded = expanded === property.propertyId;
           const categories = [...new Set(property.stockItems.map(s => s.category))];
           const alertItems = property.stockItems.filter(s => s.status === "critical" || s.status === "low");
@@ -442,7 +486,7 @@ function PropertiesTab({ enabled, managerInvitations }: { enabled: boolean; mana
             </Button>
           </div>
         </CardHeader>
-        <CardContent className="p-0">
+        <CardContent className="p-0 overflow-x-auto">
           {isLoading ? (
             <div className="p-6 space-y-3">
               {[1, 2, 3].map(i => <Skeleton key={i} className="h-12 w-full" />)}
@@ -454,7 +498,7 @@ function PropertiesTab({ enabled, managerInvitations }: { enabled: boolean; mana
               <p className="text-xs text-muted-foreground mt-1">Click "Add Property" to get started.</p>
             </div>
           ) : (
-            <Table>
+            <Table className="min-w-[580px]">
               <TableHeader>
                 <TableRow>
                   <TableHead>Property</TableHead>
@@ -468,13 +512,17 @@ function PropertiesTab({ enabled, managerInvitations }: { enabled: boolean; mana
                 {properties.map(p => (
                   <Fragment key={p.id}>
                   <TableRow className={expandedPropertyId === p.id ? "bg-muted/20" : undefined}>
-                    <TableCell className="font-medium">{p.name}</TableCell>
-                    <TableCell className="text-muted-foreground text-sm">{p.address}</TableCell>
-                    <TableCell>
+                    <TableCell className="font-medium max-w-[160px]">
+                      <span className="block truncate" title={p.name}>{p.name}</span>
+                    </TableCell>
+                    <TableCell className="text-muted-foreground text-sm max-w-[180px]">
+                      <span className="block truncate" title={p.address}>{p.address}</span>
+                    </TableCell>
+                    <TableCell className="max-w-[160px]">
                       {p.managerEmail ? (
-                        <div>
-                          <p className="text-sm font-medium">{p.managerName || p.managerEmail}</p>
-                          {p.managerName && <p className="text-xs text-muted-foreground">{p.managerEmail}</p>}
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium truncate" title={p.managerName || p.managerEmail}>{p.managerName || p.managerEmail}</p>
+                          {p.managerName && <p className="text-xs text-muted-foreground truncate" title={p.managerEmail}>{p.managerEmail}</p>}
                         </div>
                       ) : (
                         <Badge variant="outline" className="text-muted-foreground gap-1">
@@ -483,7 +531,7 @@ function PropertiesTab({ enabled, managerInvitations }: { enabled: boolean; mana
                         </Badge>
                       )}
                     </TableCell>
-                    <TableCell className="text-muted-foreground text-sm">
+                    <TableCell className="text-muted-foreground text-sm whitespace-nowrap">
                       {format(new Date(p.createdAt), "MMM d, yyyy")}
                     </TableCell>
                     <TableCell className="text-right">
@@ -1342,6 +1390,7 @@ export default function AdminDashboard() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const [activeTab, setActiveTab] = useState("inventory");
 
   const { data: me, isLoading: meLoading } = useGetMe();
   const { data: invitations, isLoading: invLoading } = useListInvitations({
@@ -1359,6 +1408,12 @@ export default function AdminDashboard() {
     confirmPassword: "",
   });
 
+  useEffect(() => {
+    if (!meLoading && !me?.authenticated) {
+      setLocation("/admin/login");
+    }
+  }, [me?.authenticated, meLoading]);
+
   if (meLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
@@ -1367,10 +1422,7 @@ export default function AdminDashboard() {
     );
   }
 
-  if (!me?.authenticated) {
-    setLocation("/admin/login");
-    return null;
-  }
+  if (!me?.authenticated) return null;
 
   const handleLogout = () => {
     logout.mutate({}, {
@@ -1458,40 +1510,42 @@ export default function AdminDashboard() {
           </p>
         </div>
 
-        <Tabs defaultValue="inventory">
-          <TabsList className="h-auto flex-wrap gap-1 w-full md:w-auto md:inline-flex">
-            <TabsTrigger value="inventory" className="gap-2">
-              <BarChart3 className="h-4 w-4" />
-              <span className="hidden sm:inline">Inventory</span>
-            </TabsTrigger>
-            <TabsTrigger value="properties" className="gap-2">
-              <Building2 className="h-4 w-4" />
-              <span className="hidden sm:inline">Properties</span>
-            </TabsTrigger>
-            <TabsTrigger value="products" className="gap-2">
-              <Package className="h-4 w-4" />
-              <span className="hidden sm:inline">Products</span>
-            </TabsTrigger>
-            <TabsTrigger value="invitations" className="gap-2">
-              <Mail className="h-4 w-4" />
-              <span className="hidden sm:inline">Invitations</span>
-            </TabsTrigger>
-            <TabsTrigger value="team" className="gap-2">
-              <Users className="h-4 w-4" />
-              <span className="hidden sm:inline">Team</span>
-            </TabsTrigger>
-            <TabsTrigger value="invoices" className="gap-2">
-              <Receipt className="h-4 w-4" />
-              <span className="hidden sm:inline">Invoices</span>
-            </TabsTrigger>
-            <TabsTrigger value="profile" className="gap-2">
-              <User className="h-4 w-4" />
-              <span className="hidden sm:inline">Profile</span>
-            </TabsTrigger>
-          </TabsList>
+        <Tabs value={activeTab} onValueChange={setActiveTab}>
+          <div className="overflow-x-auto -mx-4 px-4 md:mx-0 md:px-0 pb-1">
+            <TabsList className="inline-flex h-auto gap-0.5 w-max">
+              <TabsTrigger value="inventory" className="gap-1.5 text-xs sm:text-sm px-2.5 sm:px-4 whitespace-nowrap">
+                <BarChart3 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                Inventory
+              </TabsTrigger>
+              <TabsTrigger value="properties" className="gap-1.5 text-xs sm:text-sm px-2.5 sm:px-4 whitespace-nowrap">
+                <Building2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                Properties
+              </TabsTrigger>
+              <TabsTrigger value="products" className="gap-1.5 text-xs sm:text-sm px-2.5 sm:px-4 whitespace-nowrap">
+                <Package className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                Products
+              </TabsTrigger>
+              <TabsTrigger value="invitations" className="gap-1.5 text-xs sm:text-sm px-2.5 sm:px-4 whitespace-nowrap">
+                <Mail className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                Invitations
+              </TabsTrigger>
+              <TabsTrigger value="team" className="gap-1.5 text-xs sm:text-sm px-2.5 sm:px-4 whitespace-nowrap">
+                <Users className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                Team
+              </TabsTrigger>
+              <TabsTrigger value="invoices" className="gap-1.5 text-xs sm:text-sm px-2.5 sm:px-4 whitespace-nowrap">
+                <Receipt className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                Invoices
+              </TabsTrigger>
+              <TabsTrigger value="profile" className="gap-1.5 text-xs sm:text-sm px-2.5 sm:px-4 whitespace-nowrap">
+                <User className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                Profile
+              </TabsTrigger>
+            </TabsList>
+          </div>
 
           <TabsContent value="inventory" className="mt-6">
-            <OverviewTab enabled={!!me?.authenticated} />
+            <OverviewTab enabled={!!me?.authenticated} setTab={setActiveTab} />
           </TabsContent>
 
           <TabsContent value="properties" className="mt-6">

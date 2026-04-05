@@ -52,9 +52,18 @@ export function SendRestockDialog({ property, open, onOpenChange }: SendRestockD
   const sendRestock = usePostAdminSendRestock();
   const { data: products } = useListMarketplaceItems();
 
-  // Build product lookup
+  // Build product lookups — by marketplace item ID and by amenityId (fallback)
   const productById = useMemo(
     () => Object.fromEntries((products ?? []).map(p => [p.id, p])),
+    [products]
+  );
+
+  const productByAmenityId = useMemo(
+    () => Object.fromEntries(
+      (products ?? [])
+        .filter(p => p.amenityId != null)
+        .map(p => [p.amenityId, p])
+    ),
     [products]
   );
 
@@ -64,15 +73,18 @@ export function SendRestockDialog({ property, open, onOpenChange }: SendRestockD
     return property.stockItems
       .filter(s => s.status === "low" || s.status === "critical")
       .map(s => {
-        const product = s.marketplaceItemId ? productById[s.marketplaceItemId] : undefined;
+        // Try exact marketplace item link first, then fall back to amenityId match
+        const product = s.marketplaceItemId
+          ? productById[s.marketplaceItemId]
+          : productByAmenityId[s.amenityId];
         return {
           amenityName: s.amenityName,
-          marketplaceItemId: s.marketplaceItemId ?? undefined,
+          marketplaceItemId: product ? (s.marketplaceItemId ?? product.id) : s.marketplaceItemId ?? undefined,
           qty: Math.max(1, (s.threshold ?? 1) - (s.quantity ?? 0)),
           unitPrice: product ? parseFloat(product.price as unknown as string) : 0,
         };
       });
-  }, [property, productById]);
+  }, [property, productById, productByAmenityId]);
 
   const [lines, setLines] = useState<RestockLine[]>([]);
   const [notes, setNotes] = useState("");
