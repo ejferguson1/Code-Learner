@@ -482,6 +482,21 @@ paths:
               schema:
                 $ref: "#/components/schemas/Threshold"
 
+  /thresholds/{id}:
+    delete:
+      operationId: deleteThreshold
+      tags: [thresholds]
+      summary: Remove an amenity from a property inventory list
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
   /marketplace:
     get:
       operationId: listMarketplaceItems

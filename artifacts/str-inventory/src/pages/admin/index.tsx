@@ -1,5 +1,6 @@
 import { useState, useMemo } from "react";
 import { useLocation } from "wouter";
+import { PropertyInventorySheet } from "./property-inventory-sheet";
 import {
   useGetMe,
   useLogout,
@@ -43,6 +44,7 @@ import {
   ClipboardCheck, LogOut, Loader2, Mail, Plus, Trash2, Copy, Shield, User, Lock,
   BarChart3, Users, AlertTriangle, CheckCircle2, Clock, Package, ChevronDown, ChevronUp,
   Home, Key, ArrowLeft, Pencil, Building2, Search, Tag, DollarSign, Boxes, X, UserCheck,
+  ClipboardList,
 } from "lucide-react";
 import { format, formatDistanceToNow } from "date-fns";
 
@@ -250,6 +252,7 @@ function PropertiesTab({ enabled, managerInvitations }: { enabled: boolean; mana
   const [form, setForm] = useState(EMPTY_PROPERTY_FORM);
   const [managerSource, setManagerSource] = useState<"manual" | "existing">("manual");
   const [selectedManagerEmail, setSelectedManagerEmail] = useState("");
+  const [inventoryProperty, setInventoryProperty] = useState<any | null>(null);
 
   const managerOptions = useMemo(
     () => (managerInvitations ?? []).filter(i => (i.role ?? "manager") === "manager"),
@@ -448,6 +451,15 @@ function PropertiesTab({ enabled, managerInvitations }: { enabled: boolean; mana
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex items-center justify-end gap-1">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setInventoryProperty(p)}
+                          className="gap-1.5 text-xs text-primary hover:text-primary"
+                        >
+                          <ClipboardList className="h-3.5 w-3.5" />
+                          Inventory
+                        </Button>
                         <Button variant="ghost" size="sm" onClick={() => openEdit(p)} className="gap-1.5 text-xs">
                           <Pencil className="h-3.5 w-3.5" />
                           Edit
@@ -595,6 +607,12 @@ function PropertiesTab({ enabled, managerInvitations }: { enabled: boolean; mana
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <PropertyInventorySheet
+        property={inventoryProperty}
+        open={!!inventoryProperty}
+        onOpenChange={(open) => { if (!open) setInventoryProperty(null); }}
+      />
     </div>
   );
 }

@@ -403,6 +403,13 @@ export const UpsertThresholdResponse = zod.object({
 });
 
 /**
+ * @summary Remove an amenity from a property inventory list
+ */
+export const DeleteThresholdParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+/**
  * @summary List all marketplace items
  */
 export const ListMarketplaceItemsResponseItem = zod.object({

@@ -130,7 +130,9 @@ router.get("/admin/inventory-overview", requireAdmin, async (req, res): Promise<
     const logItems = recentLog ? allItems.filter(i => i.logId === recentLog.id) : [];
     const propertyThresholds = thresholds.filter(t => t.propertyId === property.id);
 
-    const stockItems = amenities.map(amenity => {
+    // Only show amenities that have been explicitly added to this property
+    const assignedAmenities = amenities.filter(a => propertyThresholds.some(t => t.amenityId === a.id));
+    const stockItems = assignedAmenities.map(amenity => {
       const logItem = logItems.find(i => i.amenityId === amenity.id);
       const threshold = propertyThresholds.find(t => t.amenityId === amenity.id);
       const minQty = threshold?.minQuantity ?? 2;

@@ -4,6 +4,7 @@ import { db, thresholdsTable, amenitiesTable } from "@workspace/db";
 import {
   ListThresholdsQueryParams,
   UpsertThresholdBody,
+  DeleteThresholdParams,
 } from "@workspace/api-zod";
 
 const router = Router();
@@ -68,6 +69,20 @@ router.post("/thresholds", async (req, res): Promise<void> => {
     amenityName: amenity?.name ?? "",
     minQuantity: threshold.minQuantity,
   });
+});
+
+router.delete("/thresholds/:id", async (req, res): Promise<void> => {
+  const params = DeleteThresholdParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: params.error.message });
+    return;
+  }
+  const [deleted] = await db.delete(thresholdsTable).where(eq(thresholdsTable.id, params.data.id)).returning();
+  if (!deleted) {
+    res.status(404).json({ error: "Threshold not found" });
+    return;
+  }
+  res.sendStatus(204);
 });
 
 export default router;
