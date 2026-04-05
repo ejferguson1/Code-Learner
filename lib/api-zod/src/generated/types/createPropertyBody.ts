@@ -9,6 +9,6 @@
 export interface CreatePropertyBody {
   name: string;
   address: string;
-  managerName: string;
-  managerEmail: string;
+  managerName?: string | null;
+  managerEmail?: string | null;
 }

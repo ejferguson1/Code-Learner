@@ -10,7 +10,7 @@ export interface Property {
   id: number;
   name: string;
   address: string;
-  managerName: string;
-  managerEmail: string;
+  managerName?: string | null;
+  managerEmail?: string | null;
   createdAt: Date;
 }

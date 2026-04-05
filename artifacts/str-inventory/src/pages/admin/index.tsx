@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useLocation } from "wouter";
 import {
   useGetMe,
@@ -9,9 +9,19 @@ import {
   useUpdateAdminProfile,
   useGetAdminInventoryOverview,
   useListCleaners,
+  useListProperties,
+  useCreateProperty,
+  useUpdateProperty,
+  useDeleteProperty,
+  useListMarketplaceItems,
+  useCreateMarketplaceItem,
+  useUpdateMarketplaceItem,
+  useDeleteMarketplaceItem,
   getListInvitationsQueryKey,
   getGetAdminInventoryOverviewQueryKey,
   getListCleanersQueryKey,
+  getListPropertiesQueryKey,
+  getListMarketplaceItemsQueryKey,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -25,10 +35,14 @@ import { Progress } from "@/components/ui/progress";
 import { useToast } from "@/hooks/use-toast";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
 import {
   ClipboardCheck, LogOut, Loader2, Mail, Plus, Trash2, Copy, Shield, User, Lock,
   BarChart3, Users, AlertTriangle, CheckCircle2, Clock, Package, ChevronDown, ChevronUp,
-  Home, Key, ArrowLeft,
+  Home, Key, ArrowLeft, Pencil, Building2, Search, Tag, DollarSign, Boxes, X, UserCheck,
 } from "lucide-react";
 import { format, formatDistanceToNow } from "date-fns";
 
@@ -71,7 +85,6 @@ function OverviewTab({ enabled }: { enabled: boolean }) {
 
   return (
     <div className="space-y-6">
-      {/* Summary cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <Card>
           <CardContent className="pt-5">
@@ -127,7 +140,6 @@ function OverviewTab({ enabled }: { enabled: boolean }) {
         </Card>
       </div>
 
-      {/* Property cards */}
       <div className="space-y-3">
         {(overview ?? []).map(property => {
           const isExpanded = expanded === property.propertyId;
@@ -217,6 +229,788 @@ function OverviewTab({ enabled }: { enabled: boolean }) {
           );
         })}
       </div>
+    </div>
+  );
+}
+
+const EMPTY_PROPERTY_FORM = { name: "", address: "", managerName: "", managerEmail: "" };
+
+function PropertiesTab({ enabled, managerInvitations }: { enabled: boolean; managerInvitations: any[] }) {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+
+  const { data: properties, isLoading } = useListProperties({ query: { enabled } });
+  const createProperty = useCreateProperty();
+  const updateProperty = useUpdateProperty();
+  const deleteProperty = useDeleteProperty();
+
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [editTarget, setEditTarget] = useState<any | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<any | null>(null);
+  const [form, setForm] = useState(EMPTY_PROPERTY_FORM);
+  const [managerSource, setManagerSource] = useState<"manual" | "existing">("manual");
+  const [selectedManagerEmail, setSelectedManagerEmail] = useState("");
+
+  const managerOptions = useMemo(
+    () => (managerInvitations ?? []).filter(i => (i.role ?? "manager") === "manager"),
+    [managerInvitations]
+  );
+
+  const openAdd = () => {
+    setEditTarget(null);
+    setForm(EMPTY_PROPERTY_FORM);
+    setManagerSource("manual");
+    setSelectedManagerEmail("");
+    setSheetOpen(true);
+  };
+
+  const openEdit = (p: any) => {
+    setEditTarget(p);
+    setForm({
+      name: p.name,
+      address: p.address,
+      managerName: p.managerName ?? "",
+      managerEmail: p.managerEmail ?? "",
+    });
+    setManagerSource("manual");
+    setSelectedManagerEmail(p.managerEmail ?? "");
+    setSheetOpen(true);
+  };
+
+  const handleSelectManager = (email: string) => {
+    setSelectedManagerEmail(email);
+    const inv = managerOptions.find((i: any) => i.email === email);
+    if (inv) setForm(f => ({ ...f, managerEmail: inv.email, managerName: "" }));
+  };
+
+  const getManagerPayload = () => {
+    if (managerSource === "existing" && selectedManagerEmail) {
+      const inv = managerOptions.find((i: any) => i.email === selectedManagerEmail);
+      return { managerEmail: inv?.email ?? null, managerName: null };
+    }
+    return {
+      managerName: form.managerName.trim() || null,
+      managerEmail: form.managerEmail.trim() || null,
+    };
+  };
+
+  const handleSave = () => {
+    if (!form.name.trim() || !form.address.trim()) {
+      toast({ title: "Name and address are required", variant: "destructive" });
+      return;
+    }
+    const payload = { name: form.name.trim(), address: form.address.trim(), ...getManagerPayload() };
+
+    if (editTarget) {
+      updateProperty.mutate({ id: editTarget.id, data: payload as any }, {
+        onSuccess: () => {
+          queryClient.invalidateQueries({ queryKey: getListPropertiesQueryKey() });
+          queryClient.invalidateQueries({ queryKey: getGetAdminInventoryOverviewQueryKey() });
+          setSheetOpen(false);
+          toast({ title: "Property updated" });
+        },
+        onError: () => toast({ title: "Failed to update property", variant: "destructive" }),
+      });
+    } else {
+      createProperty.mutate({ data: payload as any }, {
+        onSuccess: () => {
+          queryClient.invalidateQueries({ queryKey: getListPropertiesQueryKey() });
+          queryClient.invalidateQueries({ queryKey: getGetAdminInventoryOverviewQueryKey() });
+          setSheetOpen(false);
+          toast({ title: "Property added" });
+        },
+        onError: () => toast({ title: "Failed to add property", variant: "destructive" }),
+      });
+    }
+  };
+
+  const handleDelete = () => {
+    if (!deleteTarget) return;
+    deleteProperty.mutate({ id: deleteTarget.id }, {
+      onSuccess: () => {
+        queryClient.invalidateQueries({ queryKey: getListPropertiesQueryKey() });
+        queryClient.invalidateQueries({ queryKey: getGetAdminInventoryOverviewQueryKey() });
+        setDeleteTarget(null);
+        toast({ title: "Property removed" });
+      },
+      onError: () => toast({ title: "Failed to remove property", variant: "destructive" }),
+    });
+  };
+
+  const total = properties?.length ?? 0;
+  const assigned = properties?.filter(p => p.managerEmail).length ?? 0;
+  const unassigned = total - assigned;
+
+  return (
+    <div className="space-y-5">
+      <div className="grid grid-cols-3 gap-4">
+        <Card>
+          <CardContent className="pt-5">
+            <div className="flex items-center gap-3">
+              <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center">
+                <Building2 className="h-5 w-5 text-primary" />
+              </div>
+              <div>
+                <p className="text-2xl font-bold">{total}</p>
+                <p className="text-xs text-muted-foreground">Total Properties</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-5">
+            <div className="flex items-center gap-3">
+              <div className="h-10 w-10 rounded-lg bg-emerald-100 flex items-center justify-center">
+                <UserCheck className="h-5 w-5 text-emerald-600" />
+              </div>
+              <div>
+                <p className="text-2xl font-bold">{assigned}</p>
+                <p className="text-xs text-muted-foreground">Manager Assigned</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-5">
+            <div className="flex items-center gap-3">
+              <div className="h-10 w-10 rounded-lg bg-amber-100 flex items-center justify-center">
+                <Home className="h-5 w-5 text-amber-600" />
+              </div>
+              <div>
+                <p className="text-2xl font-bold">{unassigned}</p>
+                <p className="text-xs text-muted-foreground">Unassigned</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card>
+        <CardHeader className="pb-3">
+          <div className="flex items-center justify-between flex-wrap gap-3">
+            <div>
+              <CardTitle className="text-base flex items-center gap-2">
+                <Building2 className="h-4 w-4" />
+                All Properties
+              </CardTitle>
+              <CardDescription className="mt-0.5">
+                Add, edit, or remove properties. Assign managers at any time.
+              </CardDescription>
+            </div>
+            <Button onClick={openAdd} className="gap-2">
+              <Plus className="h-4 w-4" />
+              Add Property
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent className="p-0">
+          {isLoading ? (
+            <div className="p-6 space-y-3">
+              {[1, 2, 3].map(i => <Skeleton key={i} className="h-12 w-full" />)}
+            </div>
+          ) : !properties || properties.length === 0 ? (
+            <div className="p-10 text-center">
+              <Building2 className="h-10 w-10 text-muted-foreground mx-auto mb-3 opacity-30" />
+              <p className="text-sm font-medium">No properties yet</p>
+              <p className="text-xs text-muted-foreground mt-1">Click "Add Property" to get started.</p>
+            </div>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Property</TableHead>
+                  <TableHead>Address</TableHead>
+                  <TableHead>Manager</TableHead>
+                  <TableHead>Added</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {properties.map(p => (
+                  <TableRow key={p.id}>
+                    <TableCell className="font-medium">{p.name}</TableCell>
+                    <TableCell className="text-muted-foreground text-sm">{p.address}</TableCell>
+                    <TableCell>
+                      {p.managerEmail ? (
+                        <div>
+                          <p className="text-sm font-medium">{p.managerName || p.managerEmail}</p>
+                          {p.managerName && <p className="text-xs text-muted-foreground">{p.managerEmail}</p>}
+                        </div>
+                      ) : (
+                        <Badge variant="outline" className="text-muted-foreground gap-1">
+                          <X className="h-3 w-3" />
+                          Unassigned
+                        </Badge>
+                      )}
+                    </TableCell>
+                    <TableCell className="text-muted-foreground text-sm">
+                      {format(new Date(p.createdAt), "MMM d, yyyy")}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <div className="flex items-center justify-end gap-1">
+                        <Button variant="ghost" size="sm" onClick={() => openEdit(p)} className="gap-1.5 text-xs">
+                          <Pencil className="h-3.5 w-3.5" />
+                          Edit
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="text-destructive hover:text-destructive"
+                          onClick={() => setDeleteTarget(p)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+
+      <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
+        <SheetContent className="sm:max-w-md overflow-y-auto">
+          <SheetHeader>
+            <SheetTitle>{editTarget ? "Edit Property" : "Add Property"}</SheetTitle>
+            <SheetDescription>
+              {editTarget ? "Update property details or reassign the manager." : "Create a new property. A manager can be assigned now or later."}
+            </SheetDescription>
+          </SheetHeader>
+          <div className="space-y-5 py-6">
+            <div className="space-y-2">
+              <Label htmlFor="prop-name">Property Name <span className="text-red-500">*</span></Label>
+              <Input
+                id="prop-name"
+                placeholder="e.g. Oceanview Suite 4A"
+                value={form.name}
+                onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="prop-address">Address <span className="text-red-500">*</span></Label>
+              <Input
+                id="prop-address"
+                placeholder="123 Beach Road, Miami, FL"
+                value={form.address}
+                onChange={e => setForm(f => ({ ...f, address: e.target.value }))}
+              />
+            </div>
+
+            <div className="border-t pt-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <Label className="text-sm font-semibold">Property Manager</Label>
+                <span className="text-xs text-muted-foreground">Optional</span>
+              </div>
+              <div className="flex rounded-lg border p-1 gap-1 text-sm w-fit">
+                {(["manual", "existing"] as const).map(src => (
+                  <button
+                    key={src}
+                    onClick={() => { setManagerSource(src); setSelectedManagerEmail(""); setForm(f => ({ ...f, managerName: "", managerEmail: "" })); }}
+                    className={`px-3 py-1 rounded-md font-medium capitalize transition-colors ${managerSource === src ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
+                  >
+                    {src === "manual" ? "Enter Manually" : "Select Existing"}
+                  </button>
+                ))}
+              </div>
+
+              {managerSource === "existing" ? (
+                <div className="space-y-2">
+                  <Label>Select from Invited Managers</Label>
+                  {managerOptions.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">No manager invitations sent yet. Go to Invitations to add one.</p>
+                  ) : (
+                    <Select value={selectedManagerEmail} onValueChange={handleSelectManager}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Choose a manager..." />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {managerOptions.map((inv: any) => (
+                          <SelectItem key={inv.id} value={inv.email}>
+                            {inv.email}
+                            {inv.used && <span className="ml-2 text-xs text-emerald-600">(active)</span>}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                </div>
+              ) : (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <Label htmlFor="mgr-name">Manager Name</Label>
+                    <Input
+                      id="mgr-name"
+                      placeholder="Jane Smith"
+                      value={form.managerName}
+                      onChange={e => setForm(f => ({ ...f, managerName: e.target.value }))}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="mgr-email">Manager Email</Label>
+                    <Input
+                      id="mgr-email"
+                      type="email"
+                      placeholder="jane@example.com"
+                      value={form.managerEmail}
+                      onChange={e => setForm(f => ({ ...f, managerEmail: e.target.value }))}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+          <SheetFooter>
+            <Button variant="outline" onClick={() => setSheetOpen(false)}>Cancel</Button>
+            <Button
+              onClick={handleSave}
+              disabled={createProperty.isPending || updateProperty.isPending}
+              className="gap-2"
+            >
+              {(createProperty.isPending || updateProperty.isPending) && <Loader2 className="h-4 w-4 animate-spin" />}
+              {editTarget ? "Save Changes" : "Add Property"}
+            </Button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
+
+      <AlertDialog open={!!deleteTarget} onOpenChange={open => !open && setDeleteTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove Property?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will permanently remove <strong>{deleteTarget?.name}</strong> and all associated inventory data. This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleDelete}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {deleteProperty.isPending ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
+              Remove Property
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}
+
+const CATEGORIES = ["Toiletries", "Bedding", "Kitchen", "Cleaning Supplies", "Bathroom", "Laundry", "Other"];
+const UNITS = ["each", "pack", "bottle", "roll", "set", "bag", "box", "case", "pair"];
+const EMPTY_PRODUCT_FORM = { name: "", description: "", price: "", unit: "each", category: "Other", inStock: true };
+
+function ProductsTab({ enabled }: { enabled: boolean }) {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+
+  const { data: products, isLoading } = useListMarketplaceItems({ query: { enabled } });
+  const createProduct = useCreateMarketplaceItem();
+  const updateProduct = useUpdateMarketplaceItem();
+  const deleteProduct = useDeleteMarketplaceItem();
+
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [editTarget, setEditTarget] = useState<any | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<any | null>(null);
+  const [form, setForm] = useState(EMPTY_PRODUCT_FORM);
+  const [search, setSearch] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("All");
+
+  const categories = useMemo(() => {
+    if (!products) return [];
+    return ["All", ...Array.from(new Set(products.map(p => p.category))).sort()];
+  }, [products]);
+
+  const filtered = useMemo(() => {
+    if (!products) return [];
+    return products.filter(p => {
+      const matchSearch = !search || p.name.toLowerCase().includes(search.toLowerCase()) || p.description?.toLowerCase().includes(search.toLowerCase());
+      const matchCat = categoryFilter === "All" || p.category === categoryFilter;
+      return matchSearch && matchCat;
+    });
+  }, [products, search, categoryFilter]);
+
+  const openAdd = () => {
+    setEditTarget(null);
+    setForm(EMPTY_PRODUCT_FORM);
+    setSheetOpen(true);
+  };
+
+  const openEdit = (p: any) => {
+    setEditTarget(p);
+    setForm({
+      name: p.name,
+      description: p.description ?? "",
+      price: String(p.price),
+      unit: p.unit,
+      category: p.category,
+      inStock: p.inStock,
+    });
+    setSheetOpen(true);
+  };
+
+  const handleSave = () => {
+    if (!form.name.trim()) {
+      toast({ title: "Product name is required", variant: "destructive" });
+      return;
+    }
+    const price = parseFloat(form.price);
+    if (isNaN(price) || price < 0) {
+      toast({ title: "Enter a valid price", variant: "destructive" });
+      return;
+    }
+    const payload = {
+      name: form.name.trim(),
+      description: form.description.trim(),
+      price,
+      unit: form.unit,
+      category: form.category,
+      inStock: form.inStock,
+    };
+
+    if (editTarget) {
+      updateProduct.mutate({ id: editTarget.id, data: payload }, {
+        onSuccess: () => {
+          queryClient.invalidateQueries({ queryKey: getListMarketplaceItemsQueryKey() });
+          setSheetOpen(false);
+          toast({ title: "Product updated" });
+        },
+        onError: () => toast({ title: "Failed to update product", variant: "destructive" }),
+      });
+    } else {
+      createProduct.mutate({ data: payload }, {
+        onSuccess: () => {
+          queryClient.invalidateQueries({ queryKey: getListMarketplaceItemsQueryKey() });
+          setSheetOpen(false);
+          toast({ title: "Product added to catalog" });
+        },
+        onError: () => toast({ title: "Failed to add product", variant: "destructive" }),
+      });
+    }
+  };
+
+  const handleToggleStock = (p: any) => {
+    updateProduct.mutate({ id: p.id, data: { name: p.name, description: p.description, price: p.price, unit: p.unit, category: p.category, inStock: !p.inStock } }, {
+      onSuccess: () => {
+        queryClient.invalidateQueries({ queryKey: getListMarketplaceItemsQueryKey() });
+        toast({ title: `Marked as ${!p.inStock ? "in stock" : "out of stock"}` });
+      },
+    });
+  };
+
+  const handleDelete = () => {
+    if (!deleteTarget) return;
+    deleteProduct.mutate({ id: deleteTarget.id }, {
+      onSuccess: () => {
+        queryClient.invalidateQueries({ queryKey: getListMarketplaceItemsQueryKey() });
+        setDeleteTarget(null);
+        toast({ title: "Product removed from catalog" });
+      },
+      onError: () => toast({ title: "Failed to remove product", variant: "destructive" }),
+    });
+  };
+
+  const totalProducts = products?.length ?? 0;
+  const inStockCount = products?.filter(p => p.inStock).length ?? 0;
+  const outOfStockCount = totalProducts - inStockCount;
+  const uniqueCategories = new Set(products?.map(p => p.category) ?? []).size;
+
+  return (
+    <div className="space-y-5">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <Card>
+          <CardContent className="pt-5">
+            <div className="flex items-center gap-3">
+              <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center">
+                <Boxes className="h-5 w-5 text-primary" />
+              </div>
+              <div>
+                <p className="text-2xl font-bold">{totalProducts}</p>
+                <p className="text-xs text-muted-foreground">Total Products</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-5">
+            <div className="flex items-center gap-3">
+              <div className="h-10 w-10 rounded-lg bg-emerald-100 flex items-center justify-center">
+                <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+              </div>
+              <div>
+                <p className="text-2xl font-bold">{inStockCount}</p>
+                <p className="text-xs text-muted-foreground">In Stock</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-5">
+            <div className="flex items-center gap-3">
+              <div className="h-10 w-10 rounded-lg bg-red-100 flex items-center justify-center">
+                <X className="h-5 w-5 text-red-600" />
+              </div>
+              <div>
+                <p className="text-2xl font-bold">{outOfStockCount}</p>
+                <p className="text-xs text-muted-foreground">Out of Stock</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-5">
+            <div className="flex items-center gap-3">
+              <div className="h-10 w-10 rounded-lg bg-violet-100 flex items-center justify-center">
+                <Tag className="h-5 w-5 text-violet-600" />
+              </div>
+              <div>
+                <p className="text-2xl font-bold">{uniqueCategories}</p>
+                <p className="text-xs text-muted-foreground">Categories</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card>
+        <CardHeader className="pb-3">
+          <div className="flex items-center justify-between flex-wrap gap-3">
+            <div>
+              <CardTitle className="text-base flex items-center gap-2">
+                <Package className="h-4 w-4" />
+                Product Catalog
+              </CardTitle>
+              <CardDescription className="mt-0.5">
+                Manage all amenities and supplies your business carries.
+              </CardDescription>
+            </div>
+            <Button onClick={openAdd} className="gap-2">
+              <Plus className="h-4 w-4" />
+              Add Product
+            </Button>
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-3 pt-2">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                placeholder="Search products..."
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+                className="pl-9"
+              />
+            </div>
+            <div className="flex gap-1.5 flex-wrap">
+              {categories.map(cat => (
+                <button
+                  key={cat}
+                  onClick={() => setCategoryFilter(cat)}
+                  className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${categoryFilter === cat ? "bg-primary text-primary-foreground border-primary" : "border-border text-muted-foreground hover:text-foreground hover:border-foreground/30"}`}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+          </div>
+        </CardHeader>
+
+        <CardContent className="p-0">
+          {isLoading ? (
+            <div className="p-6 space-y-3">
+              {[1, 2, 3, 4].map(i => <Skeleton key={i} className="h-14 w-full" />)}
+            </div>
+          ) : filtered.length === 0 ? (
+            <div className="p-10 text-center">
+              <Package className="h-10 w-10 text-muted-foreground mx-auto mb-3 opacity-30" />
+              <p className="text-sm font-medium">{search || categoryFilter !== "All" ? "No products match your search" : "No products yet"}</p>
+              <p className="text-xs text-muted-foreground mt-1">
+                {search || categoryFilter !== "All" ? "Try a different search or filter." : "Click \"Add Product\" to build your catalog."}
+              </p>
+            </div>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Product</TableHead>
+                  <TableHead>Category</TableHead>
+                  <TableHead>Price</TableHead>
+                  <TableHead>Unit</TableHead>
+                  <TableHead>Stock Status</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filtered.map(p => (
+                  <TableRow key={p.id}>
+                    <TableCell>
+                      <div>
+                        <p className="font-medium">{p.name}</p>
+                        {p.description && <p className="text-xs text-muted-foreground truncate max-w-[200px]">{p.description}</p>}
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant="secondary" className="gap-1">
+                        <Tag className="h-3 w-3" />
+                        {p.category}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>
+                      <span className="font-semibold">${Number(p.price).toFixed(2)}</span>
+                    </TableCell>
+                    <TableCell className="text-muted-foreground text-sm">{p.unit}</TableCell>
+                    <TableCell>
+                      <button
+                        onClick={() => handleToggleStock(p)}
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors ${p.inStock ? "bg-emerald-100 text-emerald-800 border-emerald-200 hover:bg-emerald-200" : "bg-red-100 text-red-800 border-red-200 hover:bg-red-200"}`}
+                      >
+                        {p.inStock ? <CheckCircle2 className="h-3 w-3" /> : <X className="h-3 w-3" />}
+                        {p.inStock ? "In Stock" : "Out of Stock"}
+                      </button>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <div className="flex items-center justify-end gap-1">
+                        <Button variant="ghost" size="sm" onClick={() => openEdit(p)} className="gap-1.5 text-xs">
+                          <Pencil className="h-3.5 w-3.5" />
+                          Edit
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="text-destructive hover:text-destructive"
+                          onClick={() => setDeleteTarget(p)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+
+      <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
+        <SheetContent className="sm:max-w-md overflow-y-auto">
+          <SheetHeader>
+            <SheetTitle>{editTarget ? "Edit Product" : "Add Product"}</SheetTitle>
+            <SheetDescription>
+              {editTarget ? "Update product details, pricing, or availability." : "Add a new product or amenity to your catalog."}
+            </SheetDescription>
+          </SheetHeader>
+          <div className="space-y-5 py-6">
+            <div className="space-y-2">
+              <Label htmlFor="prod-name">Product Name <span className="text-red-500">*</span></Label>
+              <Input
+                id="prod-name"
+                placeholder="e.g. Shampoo — Hotel Size"
+                value={form.name}
+                onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="prod-desc">Description</Label>
+              <Textarea
+                id="prod-desc"
+                placeholder="Brand, scent, size, or other details..."
+                value={form.description}
+                onChange={e => setForm(f => ({ ...f, description: e.target.value }))}
+                rows={3}
+                className="resize-none"
+              />
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="prod-price">Price ($) <span className="text-red-500">*</span></Label>
+                <div className="relative">
+                  <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                  <Input
+                    id="prod-price"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    placeholder="0.00"
+                    value={form.price}
+                    onChange={e => setForm(f => ({ ...f, price: e.target.value }))}
+                    className="pl-8"
+                  />
+                </div>
+              </div>
+              <div className="space-y-2">
+                <Label>Unit</Label>
+                <Select value={form.unit} onValueChange={v => setForm(f => ({ ...f, unit: v }))}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {UNITS.map(u => <SelectItem key={u} value={u}>{u}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label>Category</Label>
+              <Select value={form.category} onValueChange={v => setForm(f => ({ ...f, category: v }))}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {CATEGORIES.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="flex items-center justify-between rounded-lg border p-4">
+              <div>
+                <p className="font-medium text-sm">In Stock</p>
+                <p className="text-xs text-muted-foreground">Toggle availability status</p>
+              </div>
+              <Switch
+                checked={form.inStock}
+                onCheckedChange={v => setForm(f => ({ ...f, inStock: v }))}
+              />
+            </div>
+          </div>
+          <SheetFooter>
+            <Button variant="outline" onClick={() => setSheetOpen(false)}>Cancel</Button>
+            <Button
+              onClick={handleSave}
+              disabled={createProduct.isPending || updateProduct.isPending}
+              className="gap-2"
+            >
+              {(createProduct.isPending || updateProduct.isPending) && <Loader2 className="h-4 w-4 animate-spin" />}
+              {editTarget ? "Save Changes" : "Add to Catalog"}
+            </Button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
+
+      <AlertDialog open={!!deleteTarget} onOpenChange={open => !open && setDeleteTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove Product?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will permanently remove <strong>{deleteTarget?.name}</strong> from the catalog. This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleDelete}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {deleteProduct.isPending ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
+              Remove Product
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
@@ -541,7 +1335,6 @@ export default function AdminDashboard() {
 
   return (
     <div className="min-h-screen bg-muted/30">
-      {/* Header */}
       <header className="sticky top-0 z-30 flex h-16 items-center gap-4 border-b bg-background px-4 md:px-8 shadow-sm">
         <div className="flex items-center gap-3">
           <div className="h-8 w-8 rounded-lg bg-primary/10 flex items-center justify-center">
@@ -572,15 +1365,23 @@ export default function AdminDashboard() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Admin Dashboard</h1>
           <p className="text-muted-foreground text-sm mt-1">
-            Full oversight across all properties, invitations, and your team.
+            Full oversight across all properties, inventory, products, and your team.
           </p>
         </div>
 
         <Tabs defaultValue="inventory">
-          <TabsList className="grid w-full grid-cols-4 md:w-auto md:inline-flex">
+          <TabsList className="h-auto flex-wrap gap-1 w-full md:w-auto md:inline-flex">
             <TabsTrigger value="inventory" className="gap-2">
               <BarChart3 className="h-4 w-4" />
               <span className="hidden sm:inline">Inventory</span>
+            </TabsTrigger>
+            <TabsTrigger value="properties" className="gap-2">
+              <Building2 className="h-4 w-4" />
+              <span className="hidden sm:inline">Properties</span>
+            </TabsTrigger>
+            <TabsTrigger value="products" className="gap-2">
+              <Package className="h-4 w-4" />
+              <span className="hidden sm:inline">Products</span>
             </TabsTrigger>
             <TabsTrigger value="invitations" className="gap-2">
               <Mail className="h-4 w-4" />
@@ -598,6 +1399,14 @@ export default function AdminDashboard() {
 
           <TabsContent value="inventory" className="mt-6">
             <OverviewTab enabled={!!me?.authenticated} />
+          </TabsContent>
+
+          <TabsContent value="properties" className="mt-6">
+            <PropertiesTab enabled={!!me?.authenticated} managerInvitations={invitations ?? []} />
+          </TabsContent>
+
+          <TabsContent value="products" className="mt-6">
+            <ProductsTab enabled={!!me?.authenticated} />
           </TabsContent>
 
           <TabsContent value="invitations" className="mt-6">
@@ -640,9 +1449,9 @@ export default function AdminDashboard() {
                     <Label htmlFor="newUsername">New Username <span className="text-muted-foreground text-xs">(optional)</span></Label>
                     <Input
                       id="newUsername"
+                      placeholder="New username"
                       value={profileForm.username}
-                      onChange={(e) => setProfileForm(f => ({ ...f, username: e.target.value }))}
-                      placeholder="new-username"
+                      onChange={e => setProfileForm(f => ({ ...f, username: e.target.value }))}
                     />
                   </div>
 
@@ -651,51 +1460,50 @@ export default function AdminDashboard() {
                     <Input
                       id="newEmail"
                       type="email"
-                      value={profileForm.email}
-                      onChange={(e) => setProfileForm(f => ({ ...f, email: e.target.value }))}
                       placeholder="new@email.com"
+                      value={profileForm.email}
+                      onChange={e => setProfileForm(f => ({ ...f, email: e.target.value }))}
                     />
                   </div>
 
-                  <div className="border-t pt-4 space-y-4">
-                    <div className="space-y-2">
-                      <Label htmlFor="newPassword">New Password <span className="text-muted-foreground text-xs">(optional)</span></Label>
-                      <Input
-                        id="newPassword"
-                        type="password"
-                        value={profileForm.newPassword}
-                        onChange={(e) => setProfileForm(f => ({ ...f, newPassword: e.target.value }))}
-                        placeholder="••••••••"
-                      />
-                    </div>
-                    {profileForm.newPassword && (
-                      <div className="space-y-2">
-                        <Label htmlFor="confirmPassword">Confirm New Password</Label>
-                        <Input
-                          id="confirmPassword"
-                          type="password"
-                          value={profileForm.confirmPassword}
-                          onChange={(e) => setProfileForm(f => ({ ...f, confirmPassword: e.target.value }))}
-                          placeholder="••••••••"
-                        />
-                      </div>
-                    )}
-                    <div className="space-y-2">
-                      <Label htmlFor="currentPassword">
-                        Current Password <span className="text-destructive text-xs">*required</span>
-                      </Label>
-                      <Input
-                        id="currentPassword"
-                        type="password"
-                        value={profileForm.currentPassword}
-                        onChange={(e) => setProfileForm(f => ({ ...f, currentPassword: e.target.value }))}
-                        placeholder="••••••••"
-                        required
-                      />
-                    </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="newPassword">New Password <span className="text-muted-foreground text-xs">(optional)</span></Label>
+                    <Input
+                      id="newPassword"
+                      type="password"
+                      placeholder="New password"
+                      value={profileForm.newPassword}
+                      onChange={e => setProfileForm(f => ({ ...f, newPassword: e.target.value }))}
+                    />
                   </div>
 
-                  <Button type="submit" disabled={updateProfile.isPending} className="gap-2">
+                  {profileForm.newPassword && (
+                    <div className="space-y-2">
+                      <Label htmlFor="confirmPassword">Confirm New Password</Label>
+                      <Input
+                        id="confirmPassword"
+                        type="password"
+                        placeholder="Confirm new password"
+                        value={profileForm.confirmPassword}
+                        onChange={e => setProfileForm(f => ({ ...f, confirmPassword: e.target.value }))}
+                      />
+                    </div>
+                  )}
+
+                  <div className="border-t pt-4 space-y-2">
+                    <Label htmlFor="currentPassword">
+                      Current Password <span className="text-red-500">*</span>
+                    </Label>
+                    <Input
+                      id="currentPassword"
+                      type="password"
+                      placeholder="Required to save changes"
+                      value={profileForm.currentPassword}
+                      onChange={e => setProfileForm(f => ({ ...f, currentPassword: e.target.value }))}
+                    />
+                  </div>
+
+                  <Button type="submit" disabled={updateProfile.isPending} className="w-full gap-2">
                     {updateProfile.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
                     Save Changes
                   </Button>

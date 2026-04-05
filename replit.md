@@ -27,8 +27,10 @@ A short-term rental (STR) inventory management system for cleaning businesses.
 - **Cleaner view**: Registered cleaners sign in with username+password; guest cleaners enter name only; mobile-friendly inventory form
 - **Cleaner accounts**: Admin invites cleaners; cleaner follows invite link → creates account (name, username, password) at `/invite/:token`
 - **Property Manager dashboard**: Invite-only access; overview of all properties and stock levels
-- **Admin panel** (4 tabs):
+- **Admin panel** (6 tabs):
   - **Inventory**: Full stock overview across all properties — color-coded cards (ok/low/critical/unchecked) with expandable amenity detail
+  - **Properties**: Full CRUD for properties; add/edit/delete properties without requiring a manager; assign existing invited managers or enter manually; `managerName`/`managerEmail` are now nullable
+  - **Products**: Product catalog management for all amenities/supplies carried; full CRUD with price, unit, category, description, stock toggle; search and category filter pills; clicking stock badge toggles inStock via API
   - **Invitations**: Create and manage manager + cleaner invites; role selector dropdown; table shows role + status
   - **Team**: List of all registered cleaner accounts
   - **Profile**: Update admin username, email, password

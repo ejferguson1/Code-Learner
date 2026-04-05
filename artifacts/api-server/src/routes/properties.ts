@@ -29,13 +29,18 @@ router.post("/properties", async (req, res): Promise<void> => {
     res.status(400).json({ error: parsed.error.message });
     return;
   }
-  const [property] = await db.insert(propertiesTable).values(parsed.data).returning();
+  const [property] = await db.insert(propertiesTable).values({
+    name: parsed.data.name,
+    address: parsed.data.address,
+    managerName: parsed.data.managerName ?? null,
+    managerEmail: parsed.data.managerEmail ?? null,
+  }).returning();
   res.status(201).json({
     id: property.id,
     name: property.name,
     address: property.address,
-    managerName: property.managerName,
-    managerEmail: property.managerEmail,
+    managerName: property.managerName ?? null,
+    managerEmail: property.managerEmail ?? null,
     createdAt: property.createdAt,
   });
 });

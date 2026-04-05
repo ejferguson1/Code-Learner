@@ -147,16 +147,16 @@ export interface Property {
   id: number;
   name: string;
   address: string;
-  managerName: string;
-  managerEmail: string;
+  managerName?: string | null;
+  managerEmail?: string | null;
   createdAt: string;
 }
 
 export interface CreatePropertyBody {
   name: string;
   address: string;
-  managerName: string;
-  managerEmail: string;
+  managerName?: string | null;
+  managerEmail?: string | null;
 }
 
 export interface Amenity {

@@ -194,8 +194,8 @@ export const ListPropertiesResponseItem = zod.object({
   id: zod.number(),
   name: zod.string(),
   address: zod.string(),
-  managerName: zod.string(),
-  managerEmail: zod.string(),
+  managerName: zod.string().nullish(),
+  managerEmail: zod.string().nullish(),
   createdAt: zod.coerce.date(),
 });
 export const ListPropertiesResponse = zod.array(ListPropertiesResponseItem);
@@ -206,8 +206,8 @@ export const ListPropertiesResponse = zod.array(ListPropertiesResponseItem);
 export const CreatePropertyBody = zod.object({
   name: zod.string(),
   address: zod.string(),
-  managerName: zod.string(),
-  managerEmail: zod.string(),
+  managerName: zod.string().nullish(),
+  managerEmail: zod.string().nullish(),
 });
 
 /**
@@ -221,8 +221,8 @@ export const GetPropertyResponse = zod.object({
   id: zod.number(),
   name: zod.string(),
   address: zod.string(),
-  managerName: zod.string(),
-  managerEmail: zod.string(),
+  managerName: zod.string().nullish(),
+  managerEmail: zod.string().nullish(),
   createdAt: zod.coerce.date(),
 });
 
@@ -236,16 +236,16 @@ export const UpdatePropertyParams = zod.object({
 export const UpdatePropertyBody = zod.object({
   name: zod.string(),
   address: zod.string(),
-  managerName: zod.string(),
-  managerEmail: zod.string(),
+  managerName: zod.string().nullish(),
+  managerEmail: zod.string().nullish(),
 });
 
 export const UpdatePropertyResponse = zod.object({
   id: zod.number(),
   name: zod.string(),
   address: zod.string(),
-  managerName: zod.string(),
-  managerEmail: zod.string(),
+  managerName: zod.string().nullish(),
+  managerEmail: zod.string().nullish(),
   createdAt: zod.coerce.date(),
 });
 

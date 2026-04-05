@@ -917,12 +917,14 @@ components:
           type: string
         managerName:
           type: string
+          nullable: true
         managerEmail:
           type: string
+          nullable: true
         createdAt:
           type: string
           format: date-time
-      required: [id, name, address, managerName, managerEmail, createdAt]
+      required: [id, name, address, createdAt]
 
     CreatePropertyBody:
       type: object
@@ -933,9 +935,11 @@ components:
           type: string
         managerName:
           type: string
+          nullable: true
         managerEmail:
           type: string
-      required: [name, address, managerName, managerEmail]
+          nullable: true
+      required: [name, address]
 
     Amenity:
       type: object

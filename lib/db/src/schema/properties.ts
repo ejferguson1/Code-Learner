@@ -6,8 +6,8 @@ export const propertiesTable = pgTable("properties", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
   address: text("address").notNull(),
-  managerName: text("manager_name").notNull(),
-  managerEmail: text("manager_email").notNull(),
+  managerName: text("manager_name"),
+  managerEmail: text("manager_email"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
