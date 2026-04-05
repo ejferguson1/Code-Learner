@@ -1,6 +1,6 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, Fragment } from "react";
 import { useLocation } from "wouter";
-import { PropertyInventorySheet } from "./property-inventory-sheet";
+import { PropertyInventoryPanel } from "./property-inventory-panel";
 import {
   useGetMe,
   useLogout,
@@ -252,7 +252,7 @@ function PropertiesTab({ enabled, managerInvitations }: { enabled: boolean; mana
   const [form, setForm] = useState(EMPTY_PROPERTY_FORM);
   const [managerSource, setManagerSource] = useState<"manual" | "existing">("manual");
   const [selectedManagerEmail, setSelectedManagerEmail] = useState("");
-  const [inventoryProperty, setInventoryProperty] = useState<any | null>(null);
+  const [expandedPropertyId, setExpandedPropertyId] = useState<number | null>(null);
 
   const managerOptions = useMemo(
     () => (managerInvitations ?? []).filter(i => (i.role ?? "manager") === "manager"),
@@ -430,7 +430,8 @@ function PropertiesTab({ enabled, managerInvitations }: { enabled: boolean; mana
               </TableHeader>
               <TableBody>
                 {properties.map(p => (
-                  <TableRow key={p.id}>
+                  <Fragment key={p.id}>
+                  <TableRow className={expandedPropertyId === p.id ? "bg-muted/20" : undefined}>
                     <TableCell className="font-medium">{p.name}</TableCell>
                     <TableCell className="text-muted-foreground text-sm">{p.address}</TableCell>
                     <TableCell>
@@ -452,13 +453,16 @@ function PropertiesTab({ enabled, managerInvitations }: { enabled: boolean; mana
                     <TableCell className="text-right">
                       <div className="flex items-center justify-end gap-1">
                         <Button
-                          variant="ghost"
+                          variant={expandedPropertyId === p.id ? "secondary" : "ghost"}
                           size="sm"
-                          onClick={() => setInventoryProperty(p)}
+                          onClick={() => setExpandedPropertyId(expandedPropertyId === p.id ? null : p.id)}
                           className="gap-1.5 text-xs text-primary hover:text-primary"
                         >
                           <ClipboardList className="h-3.5 w-3.5" />
                           Inventory
+                          {expandedPropertyId === p.id
+                            ? <ChevronUp className="h-3 w-3" />
+                            : <ChevronDown className="h-3 w-3" />}
                         </Button>
                         <Button variant="ghost" size="sm" onClick={() => openEdit(p)} className="gap-1.5 text-xs">
                           <Pencil className="h-3.5 w-3.5" />
@@ -475,6 +479,14 @@ function PropertiesTab({ enabled, managerInvitations }: { enabled: boolean; mana
                       </div>
                     </TableCell>
                   </TableRow>
+                  {expandedPropertyId === p.id && (
+                    <TableRow className="hover:bg-transparent">
+                      <TableCell colSpan={5} className="p-0">
+                        <PropertyInventoryPanel property={p} />
+                      </TableCell>
+                    </TableRow>
+                  )}
+                  </Fragment>
                 ))}
               </TableBody>
             </Table>
@@ -608,11 +620,6 @@ function PropertiesTab({ enabled, managerInvitations }: { enabled: boolean; mana
         </AlertDialogContent>
       </AlertDialog>
 
-      <PropertyInventorySheet
-        property={inventoryProperty}
-        open={!!inventoryProperty}
-        onOpenChange={(open) => { if (!open) setInventoryProperty(null); }}
-      />
     </div>
   );
 }
