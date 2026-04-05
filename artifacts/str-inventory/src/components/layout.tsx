@@ -1,6 +1,6 @@
 import React from "react";
 import { Link, useLocation } from "wouter";
-import { LayoutDashboard, Home, ClipboardList, Settings, Store, Package, Bell, ClipboardCheck, ArrowLeftRight } from "lucide-react";
+import { Home, Store, Bell, ClipboardCheck, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useRole } from "@/hooks/use-role";
 import { useListNotifications } from "@workspace/api-client-react";
@@ -13,7 +13,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const { data: notifications } = useListNotifications({ unreadOnly: true }, { query: { enabled: !!role } });
   const unreadCount = notifications?.length || 0;
 
-  const handleSwitchRole = () => {
+  const handleSignOut = () => {
     setRole(null);
     setLocation("/");
   };
@@ -61,9 +61,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 </span>
               )}
             </Button>
-            <Button variant="outline" size="sm" onClick={handleSwitchRole} className="hidden md:flex">
-              <ArrowLeftRight className="mr-2 h-4 w-4" />
-              Switch Role
+            <Button variant="outline" size="sm" onClick={handleSignOut} className="hidden md:flex">
+              <LogOut className="mr-2 h-4 w-4" />
+              Sign Out
             </Button>
           </div>
         </div>

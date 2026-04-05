@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useContext, useState } from "react";
 
 type Role = "cleaner" | "manager" | null;
 
@@ -11,15 +11,15 @@ const RoleContext = createContext<RoleContextType | undefined>(undefined);
 
 export function RoleProvider({ children }: { children: React.ReactNode }) {
   const [role, setRoleState] = useState<Role>(() => {
-    const saved = localStorage.getItem("supplytrack_role");
+    const saved = sessionStorage.getItem("supplytrack_role");
     return (saved as Role) || null;
   });
 
   const setRole = (newRole: Role) => {
     if (newRole) {
-      localStorage.setItem("supplytrack_role", newRole);
+      sessionStorage.setItem("supplytrack_role", newRole);
     } else {
-      localStorage.removeItem("supplytrack_role");
+      sessionStorage.removeItem("supplytrack_role");
     }
     setRoleState(newRole);
   };

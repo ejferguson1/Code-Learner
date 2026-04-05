@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useParams, useLocation } from "wouter";
 import { useVerifyInvitation } from "@workspace/api-client-react";
+import { useRole } from "@/hooks/use-role";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ClipboardCheck, CheckCircle2, XCircle, Loader2 } from "lucide-react";
@@ -8,6 +9,7 @@ import { ClipboardCheck, CheckCircle2, XCircle, Loader2 } from "lucide-react";
 export default function InvitePage() {
   const { token } = useParams();
   const [, setLocation] = useLocation();
+  const { setRole } = useRole();
   const [verified, setVerified] = useState<boolean | null>(null);
   const [email, setEmail] = useState<string | null>(null);
 
@@ -22,7 +24,7 @@ export default function InvitePage() {
 
   const handleAccess = () => {
     localStorage.setItem("manager_verified", "true");
-    localStorage.setItem("role", "manager");
+    setRole("manager");
     setLocation("/manager");
   };
 
@@ -74,7 +76,7 @@ export default function InvitePage() {
                 </div>
                 <CardTitle>Invalid Invitation</CardTitle>
                 <CardDescription>
-                  This invitation link is invalid or has expired. Please contact your admin for a new link.
+                  This invitation link is invalid or has already been used. Please contact your admin for a new link.
                 </CardDescription>
               </>
             )}
@@ -86,7 +88,7 @@ export default function InvitePage() {
               </Button>
             ) : (
               <Button variant="outline" className="w-full" onClick={() => setLocation("/")}>
-                Back to Home
+                Back to Sign In
               </Button>
             )}
           </CardContent>

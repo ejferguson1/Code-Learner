@@ -1,10 +1,10 @@
-import { Switch, Route, Router as WouterRouter } from "wouter";
+import { Switch, Route, Router as WouterRouter, useLocation } from "wouter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/not-found";
 
-import RoleSelection from "@/pages/role-selection";
+import LoginPage from "@/pages/login";
 import CleanerDashboard from "@/pages/cleaner";
 import ManagerDashboard from "@/pages/manager/dashboard";
 import PropertiesList from "@/pages/manager/properties";
@@ -18,7 +18,7 @@ import AdminLogin from "@/pages/admin/login";
 import AdminDashboard from "@/pages/admin/index";
 import InvitePage from "@/pages/invite";
 import { Layout } from "@/components/layout";
-import { RoleProvider } from "@/hooks/use-role";
+import { RoleProvider, useRole } from "@/hooks/use-role";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -28,55 +28,99 @@ const queryClient = new QueryClient({
   },
 });
 
+function CleanerGuard({ children }: { children: React.ReactNode }) {
+  const { role } = useRole();
+  const [, setLocation] = useLocation();
+  if (role !== "cleaner") {
+    setLocation("/");
+    return null;
+  }
+  return <>{children}</>;
+}
+
+function ManagerGuard({ children }: { children: React.ReactNode }) {
+  const { role } = useRole();
+  const [, setLocation] = useLocation();
+  if (role !== "manager" || localStorage.getItem("manager_verified") !== "true") {
+    setLocation("/");
+    return null;
+  }
+  return <>{children}</>;
+}
+
 function Router() {
   return (
     <Switch>
-      <Route path="/" component={RoleSelection} />
+      <Route path="/" component={LoginPage} />
+
       <Route path="/cleaner">
-        <Layout>
-          <CleanerDashboard />
-        </Layout>
+        <CleanerGuard>
+          <Layout>
+            <CleanerDashboard />
+          </Layout>
+        </CleanerGuard>
       </Route>
+
       <Route path="/manager">
-        <Layout>
-          <ManagerDashboard />
-        </Layout>
+        <ManagerGuard>
+          <Layout>
+            <ManagerDashboard />
+          </Layout>
+        </ManagerGuard>
       </Route>
+
       <Route path="/manager/properties">
-        <Layout>
-          <PropertiesList />
-        </Layout>
+        <ManagerGuard>
+          <Layout>
+            <PropertiesList />
+          </Layout>
+        </ManagerGuard>
       </Route>
+
       <Route path="/manager/properties/:id">
-        <Layout>
-          <PropertyDetail />
-        </Layout>
+        <ManagerGuard>
+          <Layout>
+            <PropertyDetail />
+          </Layout>
+        </ManagerGuard>
       </Route>
+
       <Route path="/manager/inventory">
-        <Layout>
-          <InventoryHistory />
-        </Layout>
+        <ManagerGuard>
+          <Layout>
+            <InventoryHistory />
+          </Layout>
+        </ManagerGuard>
       </Route>
+
       <Route path="/manager/thresholds">
-        <Layout>
-          <Thresholds />
-        </Layout>
+        <ManagerGuard>
+          <Layout>
+            <Thresholds />
+          </Layout>
+        </ManagerGuard>
       </Route>
+
       <Route path="/marketplace">
         <Layout>
           <Marketplace />
         </Layout>
       </Route>
+
       <Route path="/manager/orders">
-        <Layout>
-          <Orders />
-        </Layout>
+        <ManagerGuard>
+          <Layout>
+            <Orders />
+          </Layout>
+        </ManagerGuard>
       </Route>
+
       <Route path="/notifications">
         <Layout>
           <Notifications />
         </Layout>
       </Route>
+
       <Route path="/admin/login" component={AdminLogin} />
       <Route path="/admin" component={AdminDashboard} />
       <Route path="/invite/:token" component={InvitePage} />
