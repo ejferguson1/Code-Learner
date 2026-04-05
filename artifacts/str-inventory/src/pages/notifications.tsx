@@ -6,15 +6,18 @@ import {
 } from "@workspace/api-client-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Bell, Package, AlertTriangle, CheckCircle2, Clock } from "lucide-react";
+import { Bell, Package, AlertTriangle, CheckCircle2, Clock, ArrowLeft } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
+import { Link } from "wouter";
+import { useRole } from "@/hooks/use-role";
 
 export default function Notifications() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const { role } = useRole();
   const { data: notifications, isLoading } = useListNotifications();
   const markRead = useMarkNotificationRead();
 
@@ -54,9 +57,14 @@ export default function Notifications() {
 
   return (
     <div className="space-y-6 max-w-3xl mx-auto w-full">
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight">Notifications</h1>
-        <p className="text-muted-foreground">Alerts and updates for your properties.</p>
+      <div className="flex items-center gap-4">
+        <Link href={role === "manager" ? "/manager" : "/"}>
+          <Button variant="outline" size="icon"><ArrowLeft className="h-4 w-4" /></Button>
+        </Link>
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Notifications</h1>
+          <p className="text-muted-foreground">Alerts and updates for your properties.</p>
+        </div>
       </div>
 
       <div className="space-y-3">

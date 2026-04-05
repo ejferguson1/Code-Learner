@@ -9,6 +9,62 @@ export interface HealthStatus {
   status: string;
 }
 
+export interface MessageResponse {
+  message: string;
+}
+
+export interface AdminLoginBody {
+  username: string;
+  password: string;
+}
+
+export interface AdminProfile {
+  id: number;
+  username: string;
+  email: string;
+  createdAt: string;
+}
+
+export interface AdminLoginResponse {
+  success: boolean;
+  message: string;
+  user?: AdminProfile | null;
+}
+
+export interface AdminMeResponse {
+  authenticated: boolean;
+  user?: AdminProfile | null;
+}
+
+export interface UpdateAdminProfileBody {
+  username?: string;
+  email?: string;
+  currentPassword: string;
+  newPassword?: string;
+}
+
+export interface Invitation {
+  id: number;
+  email: string;
+  token: string;
+  used: boolean;
+  createdAt: string;
+  usedAt?: string | null;
+}
+
+export interface CreateInvitationBody {
+  email: string;
+}
+
+export interface InvitationVerifyResponse {
+  valid: boolean;
+  email?: string | null;
+}
+
+export interface DeleteInvitationParams {
+  id: number;
+}
+
 export interface Property {
   id: number;
   name: string;

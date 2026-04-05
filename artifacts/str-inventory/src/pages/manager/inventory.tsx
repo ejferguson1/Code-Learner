@@ -6,6 +6,9 @@ import { format } from "date-fns";
 import { useListProperties } from "@workspace/api-client-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { ArrowLeft } from "lucide-react";
+import { Link } from "wouter";
 
 export default function InventoryHistory() {
   const [propertyIdFilter, setPropertyIdFilter] = useState<string>("all");
@@ -26,11 +29,17 @@ export default function InventoryHistory() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+      <div className="flex items-center gap-4">
+        <Link href="/manager">
+          <Button variant="outline" size="icon"><ArrowLeft className="h-4 w-4" /></Button>
+        </Link>
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Inventory Logs</h1>
           <p className="text-muted-foreground">History of stock checks by cleaners.</p>
         </div>
+      </div>
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+        <div />
 
         <div className="w-full sm:w-64">
           <Select value={propertyIdFilter} onValueChange={setPropertyIdFilter}>

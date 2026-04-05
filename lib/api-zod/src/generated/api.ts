@@ -15,6 +15,105 @@ export const HealthCheckResponse = zod.object({
 });
 
 /**
+ * @summary Admin login
+ */
+export const AdminLoginBody = zod.object({
+  username: zod.string(),
+  password: zod.string(),
+});
+
+export const AdminLoginResponse = zod.object({
+  success: zod.boolean(),
+  message: zod.string(),
+  user: zod
+    .object({
+      id: zod.number(),
+      username: zod.string(),
+      email: zod.string(),
+      createdAt: zod.coerce.date(),
+    })
+    .nullish(),
+});
+
+/**
+ * @summary Logout current session
+ */
+export const LogoutResponse = zod.object({
+  message: zod.string(),
+});
+
+/**
+ * @summary Get current admin session
+ */
+export const GetMeResponse = zod.object({
+  authenticated: zod.boolean(),
+  user: zod
+    .object({
+      id: zod.number(),
+      username: zod.string(),
+      email: zod.string(),
+      createdAt: zod.coerce.date(),
+    })
+    .nullish(),
+});
+
+/**
+ * @summary Update admin username, email, or password
+ */
+export const UpdateAdminProfileBody = zod.object({
+  username: zod.string().optional(),
+  email: zod.string().optional(),
+  currentPassword: zod.string(),
+  newPassword: zod.string().optional(),
+});
+
+export const UpdateAdminProfileResponse = zod.object({
+  id: zod.number(),
+  username: zod.string(),
+  email: zod.string(),
+  createdAt: zod.coerce.date(),
+});
+
+/**
+ * @summary List all manager invitations
+ */
+export const ListInvitationsResponseItem = zod.object({
+  id: zod.number(),
+  email: zod.string(),
+  token: zod.string(),
+  used: zod.boolean(),
+  createdAt: zod.coerce.date(),
+  usedAt: zod.coerce.date().nullish(),
+});
+export const ListInvitationsResponse = zod.array(ListInvitationsResponseItem);
+
+/**
+ * @summary Create a manager invitation
+ */
+export const CreateInvitationBody = zod.object({
+  email: zod.string(),
+});
+
+/**
+ * @summary Delete an invitation
+ */
+export const DeleteInvitationParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+/**
+ * @summary Verify a manager invitation token
+ */
+export const VerifyInvitationParams = zod.object({
+  token: zod.coerce.string(),
+});
+
+export const VerifyInvitationResponse = zod.object({
+  valid: zod.boolean(),
+  email: zod.string().nullish(),
+});
+
+/**
  * @summary List all properties
  */
 export const ListPropertiesResponseItem = zod.object({
@@ -160,7 +259,7 @@ export const ListInventoryLogsResponse = zod.array(
 );
 
 /**
- * @summary Submit an inventory check (cleaner logs quantities)
+ * @summary Submit an inventory check
  */
 export const SubmitInventoryBody = zod.object({
   propertyId: zod.number(),
@@ -197,7 +296,7 @@ export const GetLatestInventoryResponse = zod.array(
 );
 
 /**
- * @summary List thresholds for a property
+ * @summary List thresholds
  */
 export const ListThresholdsQueryParams = zod.object({
   propertyId: zod.coerce.number().optional(),

@@ -8,23 +8,16 @@ servers:
     description: Base API path
 tags:
   - name: health
-    description: Health operations
   - name: properties
-    description: Property management
   - name: amenities
-    description: Amenity catalog
   - name: inventory
-    description: Inventory logs
   - name: thresholds
-    description: Low-stock thresholds
   - name: marketplace
-    description: Marketplace items
   - name: orders
-    description: Purchase orders
   - name: notifications
-    description: Notifications
   - name: dashboard
-    description: Dashboard summaries
+  - name: auth
+  - name: admin
 
 paths:
   /healthz:
@@ -39,6 +32,136 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /auth/admin/login:
+    post:
+      operationId: adminLogin
+      tags: [auth]
+      summary: Admin login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminLoginBody"
+      responses:
+        "200":
+          description: Login result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminLoginResponse"
+
+  /auth/logout:
+    post:
+      operationId: logout
+      tags: [auth]
+      summary: Logout current session
+      responses:
+        "200":
+          description: Logged out
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+
+  /auth/me:
+    get:
+      operationId: getMe
+      tags: [auth]
+      summary: Get current admin session
+      responses:
+        "200":
+          description: Current admin user or null
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminMeResponse"
+
+  /admin/profile:
+    put:
+      operationId: updateAdminProfile
+      tags: [admin]
+      summary: Update admin username, email, or password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateAdminProfileBody"
+      responses:
+        "200":
+          description: Updated admin profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminProfile"
+
+  /admin/invitations:
+    get:
+      operationId: listInvitations
+      tags: [admin]
+      summary: List all manager invitations
+      responses:
+        "200":
+          description: Invitations
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Invitation"
+    post:
+      operationId: createInvitation
+      tags: [admin]
+      summary: Create a manager invitation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateInvitationBody"
+      responses:
+        "201":
+          description: Created invitation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invitation"
+
+  /admin/invitations/{id}:
+    delete:
+      operationId: deleteInvitation
+      tags: [admin]
+      summary: Delete an invitation
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  /invitations/verify/{token}:
+    get:
+      operationId: verifyInvitation
+      tags: [auth]
+      summary: Verify a manager invitation token
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Verification result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvitationVerifyResponse"
 
   /properties:
     get:
@@ -223,7 +346,7 @@ paths:
     post:
       operationId: submitInventory
       tags: [inventory]
-      summary: Submit an inventory check (cleaner logs quantities)
+      summary: Submit an inventory check
       requestBody:
         required: true
         content:
@@ -232,7 +355,7 @@ paths:
               $ref: "#/components/schemas/SubmitInventoryBody"
       responses:
         "201":
-          description: Submitted inventory check with any triggered alerts
+          description: Submitted
           content:
             application/json:
               schema:
@@ -257,7 +380,7 @@ paths:
     get:
       operationId: listThresholds
       tags: [thresholds]
-      summary: List thresholds for a property
+      summary: List thresholds
       parameters:
         - name: propertyId
           in: query
@@ -496,8 +619,116 @@ components:
       properties:
         status:
           type: string
-      required:
-        - status
+      required: [status]
+
+    MessageResponse:
+      type: object
+      properties:
+        message:
+          type: string
+      required: [message]
+
+    AdminLoginBody:
+      type: object
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+      required: [username, password]
+
+    AdminLoginResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        user:
+          $ref: "#/components/schemas/AdminProfile"
+          nullable: true
+      required: [success, message]
+
+    AdminMeResponse:
+      type: object
+      properties:
+        authenticated:
+          type: boolean
+        user:
+          $ref: "#/components/schemas/AdminProfile"
+          nullable: true
+      required: [authenticated]
+
+    AdminProfile:
+      type: object
+      properties:
+        id:
+          type: integer
+        username:
+          type: string
+        email:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, username, email, createdAt]
+
+    UpdateAdminProfileBody:
+      type: object
+      properties:
+        username:
+          type: string
+        email:
+          type: string
+        currentPassword:
+          type: string
+        newPassword:
+          type: string
+      required: [currentPassword]
+
+    Invitation:
+      type: object
+      properties:
+        id:
+          type: integer
+        email:
+          type: string
+        token:
+          type: string
+        used:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        usedAt:
+          type: string
+          format: date-time
+          nullable: true
+      required: [id, email, token, used, createdAt]
+
+    CreateInvitationBody:
+      type: object
+      properties:
+        email:
+          type: string
+      required: [email]
+
+    InvitationVerifyResponse:
+      type: object
+      properties:
+        valid:
+          type: boolean
+        email:
+          type: string
+          nullable: true
+      required: [valid]
+
+    DeleteInvitationParams:
+      type: object
+      properties:
+        id:
+          type: integer
+      required: [id]
 
     Property:
       type: object
@@ -515,13 +746,7 @@ components:
         createdAt:
           type: string
           format: date-time
-      required:
-        - id
-        - name
-        - address
-        - managerName
-        - managerEmail
-        - createdAt
+      required: [id, name, address, managerName, managerEmail, createdAt]
 
     CreatePropertyBody:
       type: object
@@ -534,11 +759,7 @@ components:
           type: string
         managerEmail:
           type: string
-      required:
-        - name
-        - address
-        - managerName
-        - managerEmail
+      required: [name, address, managerName, managerEmail]
 
     Amenity:
       type: object
@@ -551,11 +772,7 @@ components:
           type: string
         category:
           type: string
-      required:
-        - id
-        - name
-        - unit
-        - category
+      required: [id, name, unit, category]
 
     CreateAmenityBody:
       type: object
@@ -566,10 +783,7 @@ components:
           type: string
         category:
           type: string
-      required:
-        - name
-        - unit
-        - category
+      required: [name, unit, category]
 
     InventoryLog:
       type: object
@@ -589,13 +803,7 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/InventoryLogItem"
-      required:
-        - id
-        - propertyId
-        - propertyName
-        - cleanerName
-        - submittedAt
-        - items
+      required: [id, propertyId, propertyName, cleanerName, submittedAt, items]
 
     InventoryLogItem:
       type: object
@@ -613,12 +821,7 @@ components:
         threshold:
           type: integer
           nullable: true
-      required:
-        - amenityId
-        - amenityName
-        - quantity
-        - unit
-        - belowThreshold
+      required: [amenityId, amenityName, quantity, unit, belowThreshold]
 
     SubmitInventoryBody:
       type: object
@@ -636,13 +839,8 @@ components:
                 type: integer
               quantity:
                 type: integer
-            required:
-              - amenityId
-              - quantity
-      required:
-        - propertyId
-        - cleanerName
-        - items
+            required: [amenityId, quantity]
+      required: [propertyId, cleanerName, items]
 
     InventorySubmitResult:
       type: object
@@ -655,10 +853,7 @@ components:
           type: array
           items:
             type: string
-      required:
-        - log
-        - alertsTriggered
-        - lowStockItems
+      required: [log, alertsTriggered, lowStockItems]
 
     PropertyInventorySnapshot:
       type: object
@@ -678,10 +873,7 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/InventoryLogItem"
-      required:
-        - propertyId
-        - propertyName
-        - items
+      required: [propertyId, propertyName, items]
 
     Threshold:
       type: object
@@ -696,12 +888,7 @@ components:
           type: string
         minQuantity:
           type: integer
-      required:
-        - id
-        - propertyId
-        - amenityId
-        - amenityName
-        - minQuantity
+      required: [id, propertyId, amenityId, amenityName, minQuantity]
 
     UpsertThresholdBody:
       type: object
@@ -712,10 +899,7 @@ components:
           type: integer
         minQuantity:
           type: integer
-      required:
-        - propertyId
-        - amenityId
-        - minQuantity
+      required: [propertyId, amenityId, minQuantity]
 
     MarketplaceItem:
       type: object
@@ -737,14 +921,7 @@ components:
         amenityId:
           type: integer
           nullable: true
-      required:
-        - id
-        - name
-        - description
-        - price
-        - unit
-        - category
-        - inStock
+      required: [id, name, description, price, unit, category, inStock]
 
     CreateMarketplaceItemBody:
       type: object
@@ -764,13 +941,7 @@ components:
         amenityId:
           type: integer
           nullable: true
-      required:
-        - name
-        - description
-        - price
-        - unit
-        - category
-        - inStock
+      required: [name, description, price, unit, category, inStock]
 
     Order:
       type: object
@@ -793,14 +964,7 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/OrderItem"
-      required:
-        - id
-        - propertyId
-        - propertyName
-        - status
-        - totalPrice
-        - createdAt
-        - items
+      required: [id, propertyId, propertyName, status, totalPrice, createdAt, items]
 
     OrderItem:
       type: object
@@ -813,11 +977,7 @@ components:
           type: integer
         unitPrice:
           type: number
-      required:
-        - marketplaceItemId
-        - itemName
-        - quantity
-        - unitPrice
+      required: [marketplaceItemId, itemName, quantity, unitPrice]
 
     CreateOrderBody:
       type: object
@@ -833,12 +993,8 @@ components:
                 type: integer
               quantity:
                 type: integer
-            required:
-              - marketplaceItemId
-              - quantity
-      required:
-        - propertyId
-        - items
+            required: [marketplaceItemId, quantity]
+      required: [propertyId, items]
 
     UpdateOrderStatusBody:
       type: object
@@ -846,8 +1002,7 @@ components:
         status:
           type: string
           enum: [pending, confirmed, delivered, cancelled]
-      required:
-        - status
+      required: [status]
 
     Notification:
       type: object
@@ -868,14 +1023,7 @@ components:
         createdAt:
           type: string
           format: date-time
-      required:
-        - id
-        - type
-        - message
-        - propertyId
-        - propertyName
-        - read
-        - createdAt
+      required: [id, type, message, propertyId, propertyName, read, createdAt]
 
     DashboardSummary:
       type: object
@@ -892,13 +1040,7 @@ components:
           type: integer
         unreadNotifications:
           type: integer
-      required:
-        - totalProperties
-        - totalAmenities
-        - totalChecksToday
-        - lowStockCount
-        - pendingOrders
-        - unreadNotifications
+      required: [totalProperties, totalAmenities, totalChecksToday, lowStockCount, pendingOrders, unreadNotifications]
 
     LowStockAlert:
       type: object
@@ -922,10 +1064,4 @@ components:
         marketplaceItemId:
           type: integer
           nullable: true
-      required:
-        - propertyId
-        - propertyName
-        - amenityId
-        - amenityName
-        - currentQuantity
-        - threshold
+      required: [propertyId, propertyName, amenityId, amenityName, currentQuantity, threshold]

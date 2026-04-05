@@ -14,10 +14,19 @@ import Thresholds from "@/pages/manager/thresholds";
 import Marketplace from "@/pages/marketplace";
 import Orders from "@/pages/manager/orders";
 import Notifications from "@/pages/notifications";
+import AdminLogin from "@/pages/admin/login";
+import AdminDashboard from "@/pages/admin/index";
+import InvitePage from "@/pages/invite";
 import { Layout } from "@/components/layout";
 import { RoleProvider } from "@/hooks/use-role";
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      credentials: "include",
+    },
+  },
+});
 
 function Router() {
   return (
@@ -68,6 +77,9 @@ function Router() {
           <Notifications />
         </Layout>
       </Route>
+      <Route path="/admin/login" component={AdminLogin} />
+      <Route path="/admin" component={AdminDashboard} />
+      <Route path="/invite/:token" component={InvitePage} />
       <Route component={NotFound} />
     </Switch>
   );

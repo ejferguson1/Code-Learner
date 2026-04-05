@@ -12,8 +12,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Package, Loader2, CheckCircle2, Clock, Truck } from "lucide-react";
+import { Package, Loader2, CheckCircle2, Clock, Truck, ArrowLeft } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
+import { Button } from "@/components/ui/button";
+import { Link } from "wouter";
 
 export default function Orders() {
   const { toast } = useToast();
@@ -63,11 +65,17 @@ export default function Orders() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+      <div className="flex items-center gap-4">
+        <Link href="/manager">
+          <Button variant="outline" size="icon"><ArrowLeft className="h-4 w-4" /></Button>
+        </Link>
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Orders</h1>
           <p className="text-muted-foreground">Manage supply deliveries.</p>
         </div>
+      </div>
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+        <div />
 
         <div className="w-full sm:w-64">
           <Select value={propertyIdFilter} onValueChange={setPropertyIdFilter}>
