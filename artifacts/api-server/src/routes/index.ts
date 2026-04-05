@@ -10,6 +10,7 @@ import notificationsRouter from "./notifications";
 import dashboardRouter from "./dashboard";
 import authRouter from "./auth";
 import adminRouter from "./admin";
+import invoicesRouter from "./invoices";
 
 const router: IRouter = Router();
 
@@ -24,5 +25,6 @@ router.use(marketplaceRouter);
 router.use(ordersRouter);
 router.use(notificationsRouter);
 router.use(dashboardRouter);
+router.use(invoicesRouter);
 
 export default router;

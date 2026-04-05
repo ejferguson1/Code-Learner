@@ -22,6 +22,7 @@ router.get("/notifications", async (req, res): Promise<void> => {
       message: notificationsTable.message,
       propertyId: notificationsTable.propertyId,
       propertyName: propertiesTable.name,
+      invoiceId: notificationsTable.invoiceId,
       read: notificationsTable.read,
       createdAt: notificationsTable.createdAt,
     })

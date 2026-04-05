@@ -28,15 +28,20 @@ import type {
   CleanerRegisterBody,
   CreateAmenityBody,
   CreateInvitationBody,
+  CreateInvoiceBody,
   CreateMarketplaceItemBody,
   CreateOrderBody,
   CreatePropertyBody,
   DashboardSummary,
+  GetAdminInvoicesParams,
+  GetManagerInvoicesParams,
   HealthStatus,
   InventoryLog,
   InventorySubmitResult,
   Invitation,
   InvitationVerifyResponse,
+  Invoice,
+  InvoiceSummary,
   ListInventoryLogsParams,
   ListNotificationsParams,
   ListOrdersParams,
@@ -49,9 +54,11 @@ import type {
   Property,
   PropertyInventorySnapshot,
   PropertyStockOverview,
+  SendRestockBody,
   SubmitInventoryBody,
   Threshold,
   UpdateAdminProfileBody,
+  UpdateInvoiceBody,
   UpdateOrderStatusBody,
   UpsertThresholdBody,
 } from "./api.schemas";
@@ -3320,3 +3327,711 @@ export function useGetLowStockAlerts<
 
   return { ...query, queryKey: queryOptions.queryKey };
 }
+
+/**
+ * @summary List all invoices
+ */
+export const getGetAdminInvoicesUrl = (params?: GetAdminInvoicesParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/admin/invoices?${stringifiedParams}`
+    : `/api/admin/invoices`;
+};
+
+export const getAdminInvoices = async (
+  params?: GetAdminInvoicesParams,
+  options?: RequestInit,
+): Promise<InvoiceSummary[]> => {
+  return customFetch<InvoiceSummary[]>(getGetAdminInvoicesUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetAdminInvoicesQueryKey = (
+  params?: GetAdminInvoicesParams,
+) => {
+  return [`/api/admin/invoices`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetAdminInvoicesQueryOptions = <
+  TData = Awaited<ReturnType<typeof getAdminInvoices>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: GetAdminInvoicesParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getAdminInvoices>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetAdminInvoicesQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getAdminInvoices>>
+  > = ({ signal }) => getAdminInvoices(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getAdminInvoices>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetAdminInvoicesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getAdminInvoices>>
+>;
+export type GetAdminInvoicesQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List all invoices
+ */
+
+export function useGetAdminInvoices<
+  TData = Awaited<ReturnType<typeof getAdminInvoices>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: GetAdminInvoicesParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getAdminInvoices>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetAdminInvoicesQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Create a new invoice
+ */
+export const getPostAdminInvoicesUrl = () => {
+  return `/api/admin/invoices`;
+};
+
+export const postAdminInvoices = async (
+  createInvoiceBody: CreateInvoiceBody,
+  options?: RequestInit,
+): Promise<Invoice> => {
+  return customFetch<Invoice>(getPostAdminInvoicesUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(createInvoiceBody),
+  });
+};
+
+export const getPostAdminInvoicesMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof postAdminInvoices>>,
+    TError,
+    { data: BodyType<CreateInvoiceBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof postAdminInvoices>>,
+  TError,
+  { data: BodyType<CreateInvoiceBody> },
+  TContext
+> => {
+  const mutationKey = ["postAdminInvoices"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof postAdminInvoices>>,
+    { data: BodyType<CreateInvoiceBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return postAdminInvoices(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type PostAdminInvoicesMutationResult = NonNullable<
+  Awaited<ReturnType<typeof postAdminInvoices>>
+>;
+export type PostAdminInvoicesMutationBody = BodyType<CreateInvoiceBody>;
+export type PostAdminInvoicesMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Create a new invoice
+ */
+export const usePostAdminInvoices = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof postAdminInvoices>>,
+    TError,
+    { data: BodyType<CreateInvoiceBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof postAdminInvoices>>,
+  TError,
+  { data: BodyType<CreateInvoiceBody> },
+  TContext
+> => {
+  return useMutation(getPostAdminInvoicesMutationOptions(options));
+};
+
+/**
+ * @summary Get invoice detail
+ */
+export const getGetAdminInvoicesIdUrl = (id: number) => {
+  return `/api/admin/invoices/${id}`;
+};
+
+export const getAdminInvoicesId = async (
+  id: number,
+  options?: RequestInit,
+): Promise<Invoice> => {
+  return customFetch<Invoice>(getGetAdminInvoicesIdUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetAdminInvoicesIdQueryKey = (id: number) => {
+  return [`/api/admin/invoices/${id}`] as const;
+};
+
+export const getGetAdminInvoicesIdQueryOptions = <
+  TData = Awaited<ReturnType<typeof getAdminInvoicesId>>,
+  TError = ErrorType<unknown>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getAdminInvoicesId>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetAdminInvoicesIdQueryKey(id);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getAdminInvoicesId>>
+  > = ({ signal }) => getAdminInvoicesId(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getAdminInvoicesId>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetAdminInvoicesIdQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getAdminInvoicesId>>
+>;
+export type GetAdminInvoicesIdQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Get invoice detail
+ */
+
+export function useGetAdminInvoicesId<
+  TData = Awaited<ReturnType<typeof getAdminInvoicesId>>,
+  TError = ErrorType<unknown>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getAdminInvoicesId>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetAdminInvoicesIdQueryOptions(id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Update invoice status/notes
+ */
+export const getPatchAdminInvoicesIdUrl = (id: number) => {
+  return `/api/admin/invoices/${id}`;
+};
+
+export const patchAdminInvoicesId = async (
+  id: number,
+  updateInvoiceBody: UpdateInvoiceBody,
+  options?: RequestInit,
+): Promise<Invoice> => {
+  return customFetch<Invoice>(getPatchAdminInvoicesIdUrl(id), {
+    ...options,
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(updateInvoiceBody),
+  });
+};
+
+export const getPatchAdminInvoicesIdMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof patchAdminInvoicesId>>,
+    TError,
+    { id: number; data: BodyType<UpdateInvoiceBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof patchAdminInvoicesId>>,
+  TError,
+  { id: number; data: BodyType<UpdateInvoiceBody> },
+  TContext
+> => {
+  const mutationKey = ["patchAdminInvoicesId"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof patchAdminInvoicesId>>,
+    { id: number; data: BodyType<UpdateInvoiceBody> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return patchAdminInvoicesId(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type PatchAdminInvoicesIdMutationResult = NonNullable<
+  Awaited<ReturnType<typeof patchAdminInvoicesId>>
+>;
+export type PatchAdminInvoicesIdMutationBody = BodyType<UpdateInvoiceBody>;
+export type PatchAdminInvoicesIdMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Update invoice status/notes
+ */
+export const usePatchAdminInvoicesId = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof patchAdminInvoicesId>>,
+    TError,
+    { id: number; data: BodyType<UpdateInvoiceBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof patchAdminInvoicesId>>,
+  TError,
+  { id: number; data: BodyType<UpdateInvoiceBody> },
+  TContext
+> => {
+  return useMutation(getPatchAdminInvoicesIdMutationOptions(options));
+};
+
+/**
+ * @summary Delete an invoice
+ */
+export const getDeleteAdminInvoicesIdUrl = (id: number) => {
+  return `/api/admin/invoices/${id}`;
+};
+
+export const deleteAdminInvoicesId = async (
+  id: number,
+  options?: RequestInit,
+): Promise<void> => {
+  return customFetch<void>(getDeleteAdminInvoicesIdUrl(id), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
+export const getDeleteAdminInvoicesIdMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteAdminInvoicesId>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteAdminInvoicesId>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["deleteAdminInvoicesId"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteAdminInvoicesId>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return deleteAdminInvoicesId(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteAdminInvoicesIdMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteAdminInvoicesId>>
+>;
+
+export type DeleteAdminInvoicesIdMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Delete an invoice
+ */
+export const useDeleteAdminInvoicesId = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteAdminInvoicesId>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof deleteAdminInvoicesId>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getDeleteAdminInvoicesIdMutationOptions(options));
+};
+
+/**
+ * @summary Create invoice and send low-stock notification to manager
+ */
+export const getPostAdminSendRestockUrl = () => {
+  return `/api/admin/send-restock`;
+};
+
+export const postAdminSendRestock = async (
+  sendRestockBody: SendRestockBody,
+  options?: RequestInit,
+): Promise<Invoice> => {
+  return customFetch<Invoice>(getPostAdminSendRestockUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(sendRestockBody),
+  });
+};
+
+export const getPostAdminSendRestockMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof postAdminSendRestock>>,
+    TError,
+    { data: BodyType<SendRestockBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof postAdminSendRestock>>,
+  TError,
+  { data: BodyType<SendRestockBody> },
+  TContext
+> => {
+  const mutationKey = ["postAdminSendRestock"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof postAdminSendRestock>>,
+    { data: BodyType<SendRestockBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return postAdminSendRestock(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type PostAdminSendRestockMutationResult = NonNullable<
+  Awaited<ReturnType<typeof postAdminSendRestock>>
+>;
+export type PostAdminSendRestockMutationBody = BodyType<SendRestockBody>;
+export type PostAdminSendRestockMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Create invoice and send low-stock notification to manager
+ */
+export const usePostAdminSendRestock = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof postAdminSendRestock>>,
+    TError,
+    { data: BodyType<SendRestockBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof postAdminSendRestock>>,
+  TError,
+  { data: BodyType<SendRestockBody> },
+  TContext
+> => {
+  return useMutation(getPostAdminSendRestockMutationOptions(options));
+};
+
+/**
+ * @summary List invoices for a property (manager view)
+ */
+export const getGetManagerInvoicesUrl = (params: GetManagerInvoicesParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/manager/invoices?${stringifiedParams}`
+    : `/api/manager/invoices`;
+};
+
+export const getManagerInvoices = async (
+  params: GetManagerInvoicesParams,
+  options?: RequestInit,
+): Promise<Invoice[]> => {
+  return customFetch<Invoice[]>(getGetManagerInvoicesUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetManagerInvoicesQueryKey = (
+  params?: GetManagerInvoicesParams,
+) => {
+  return [`/api/manager/invoices`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetManagerInvoicesQueryOptions = <
+  TData = Awaited<ReturnType<typeof getManagerInvoices>>,
+  TError = ErrorType<unknown>,
+>(
+  params: GetManagerInvoicesParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getManagerInvoices>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetManagerInvoicesQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getManagerInvoices>>
+  > = ({ signal }) => getManagerInvoices(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getManagerInvoices>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetManagerInvoicesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getManagerInvoices>>
+>;
+export type GetManagerInvoicesQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List invoices for a property (manager view)
+ */
+
+export function useGetManagerInvoices<
+  TData = Awaited<ReturnType<typeof getManagerInvoices>>,
+  TError = ErrorType<unknown>,
+>(
+  params: GetManagerInvoicesParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getManagerInvoices>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetManagerInvoicesQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Manager approves a restock invoice
+ */
+export const getPostManagerInvoicesIdApproveUrl = (id: number) => {
+  return `/api/manager/invoices/${id}/approve`;
+};
+
+export const postManagerInvoicesIdApprove = async (
+  id: number,
+  options?: RequestInit,
+): Promise<Invoice> => {
+  return customFetch<Invoice>(getPostManagerInvoicesIdApproveUrl(id), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getPostManagerInvoicesIdApproveMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof postManagerInvoicesIdApprove>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof postManagerInvoicesIdApprove>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["postManagerInvoicesIdApprove"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof postManagerInvoicesIdApprove>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return postManagerInvoicesIdApprove(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type PostManagerInvoicesIdApproveMutationResult = NonNullable<
+  Awaited<ReturnType<typeof postManagerInvoicesIdApprove>>
+>;
+
+export type PostManagerInvoicesIdApproveMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Manager approves a restock invoice
+ */
+export const usePostManagerInvoicesIdApprove = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof postManagerInvoicesIdApprove>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof postManagerInvoicesIdApprove>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getPostManagerInvoicesIdApproveMutationOptions(options));
+};

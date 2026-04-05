@@ -554,10 +554,12 @@ export const ListNotificationsResponseItem = zod.object({
     "order_placed",
     "order_confirmed",
     "order_delivered",
+    "restock_request",
   ]),
   message: zod.string(),
   propertyId: zod.number(),
   propertyName: zod.string(),
+  invoiceId: zod.number().nullish(),
   read: zod.boolean(),
   createdAt: zod.coerce.date(),
 });
@@ -579,10 +581,12 @@ export const MarkNotificationReadResponse = zod.object({
     "order_placed",
     "order_confirmed",
     "order_delivered",
+    "restock_request",
   ]),
   message: zod.string(),
   propertyId: zod.number(),
   propertyName: zod.string(),
+  invoiceId: zod.number().nullish(),
   read: zod.boolean(),
   createdAt: zod.coerce.date(),
 });
@@ -615,3 +619,196 @@ export const GetLowStockAlertsResponseItem = zod.object({
 export const GetLowStockAlertsResponse = zod.array(
   GetLowStockAlertsResponseItem,
 );
+
+/**
+ * @summary List all invoices
+ */
+export const GetAdminInvoicesQueryParams = zod.object({
+  status: zod.coerce.string().optional(),
+  propertyId: zod.coerce.number().optional(),
+});
+
+export const GetAdminInvoicesResponseItem = zod.object({
+  id: zod.number(),
+  propertyId: zod.number(),
+  propertyName: zod.string(),
+  managerEmail: zod.string().nullish(),
+  status: zod.enum(["draft", "sent", "approved", "paid"]),
+  notes: zod.string().nullish(),
+  dueDate: zod.coerce.date().nullish(),
+  createdAt: zod.coerce.date(),
+  subtotal: zod.number(),
+  itemCount: zod.number(),
+});
+export const GetAdminInvoicesResponse = zod.array(GetAdminInvoicesResponseItem);
+
+/**
+ * @summary Create a new invoice
+ */
+export const PostAdminInvoicesBody = zod.object({
+  propertyId: zod.number(),
+  managerEmail: zod.string().nullish(),
+  notes: zod.string().nullish(),
+  dueDate: zod.string().nullish(),
+  items: zod.array(
+    zod.object({
+      amenityName: zod.string(),
+      marketplaceItemId: zod.number().nullish(),
+      qty: zod.number(),
+      unitPrice: zod.number(),
+    }),
+  ),
+});
+
+/**
+ * @summary Get invoice detail
+ */
+export const GetAdminInvoicesIdParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const GetAdminInvoicesIdResponse = zod.object({
+  id: zod.number(),
+  propertyId: zod.number(),
+  propertyName: zod.string(),
+  managerEmail: zod.string().nullish(),
+  status: zod.enum(["draft", "sent", "approved", "paid"]),
+  notes: zod.string().nullish(),
+  dueDate: zod.coerce.date().nullish(),
+  createdAt: zod.coerce.date(),
+  subtotal: zod.number(),
+  items: zod.array(
+    zod.object({
+      id: zod.number(),
+      amenityName: zod.string(),
+      marketplaceItemId: zod.number().nullish(),
+      productName: zod.string(),
+      qty: zod.number(),
+      unitPrice: zod.number(),
+      total: zod.number(),
+    }),
+  ),
+});
+
+/**
+ * @summary Update invoice status/notes
+ */
+export const PatchAdminInvoicesIdParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const PatchAdminInvoicesIdBody = zod.object({
+  status: zod.enum(["draft", "sent", "approved", "paid"]).nullish(),
+  notes: zod.string().nullish(),
+  dueDate: zod.string().nullish(),
+});
+
+export const PatchAdminInvoicesIdResponse = zod.object({
+  id: zod.number(),
+  propertyId: zod.number(),
+  propertyName: zod.string(),
+  managerEmail: zod.string().nullish(),
+  status: zod.enum(["draft", "sent", "approved", "paid"]),
+  notes: zod.string().nullish(),
+  dueDate: zod.coerce.date().nullish(),
+  createdAt: zod.coerce.date(),
+  subtotal: zod.number(),
+  items: zod.array(
+    zod.object({
+      id: zod.number(),
+      amenityName: zod.string(),
+      marketplaceItemId: zod.number().nullish(),
+      productName: zod.string(),
+      qty: zod.number(),
+      unitPrice: zod.number(),
+      total: zod.number(),
+    }),
+  ),
+});
+
+/**
+ * @summary Delete an invoice
+ */
+export const DeleteAdminInvoicesIdParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+/**
+ * @summary Create invoice and send low-stock notification to manager
+ */
+export const PostAdminSendRestockBody = zod.object({
+  propertyId: zod.number(),
+  notes: zod.string().nullish(),
+  dueDate: zod.string().nullish(),
+  items: zod.array(
+    zod.object({
+      amenityName: zod.string(),
+      marketplaceItemId: zod.number().nullish(),
+      qty: zod.number(),
+      unitPrice: zod.number(),
+    }),
+  ),
+});
+
+/**
+ * @summary List invoices for a property (manager view)
+ */
+export const GetManagerInvoicesQueryParams = zod.object({
+  propertyId: zod.coerce.number(),
+});
+
+export const GetManagerInvoicesResponseItem = zod.object({
+  id: zod.number(),
+  propertyId: zod.number(),
+  propertyName: zod.string(),
+  managerEmail: zod.string().nullish(),
+  status: zod.enum(["draft", "sent", "approved", "paid"]),
+  notes: zod.string().nullish(),
+  dueDate: zod.coerce.date().nullish(),
+  createdAt: zod.coerce.date(),
+  subtotal: zod.number(),
+  items: zod.array(
+    zod.object({
+      id: zod.number(),
+      amenityName: zod.string(),
+      marketplaceItemId: zod.number().nullish(),
+      productName: zod.string(),
+      qty: zod.number(),
+      unitPrice: zod.number(),
+      total: zod.number(),
+    }),
+  ),
+});
+export const GetManagerInvoicesResponse = zod.array(
+  GetManagerInvoicesResponseItem,
+);
+
+/**
+ * @summary Manager approves a restock invoice
+ */
+export const PostManagerInvoicesIdApproveParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const PostManagerInvoicesIdApproveResponse = zod.object({
+  id: zod.number(),
+  propertyId: zod.number(),
+  propertyName: zod.string(),
+  managerEmail: zod.string().nullish(),
+  status: zod.enum(["draft", "sent", "approved", "paid"]),
+  notes: zod.string().nullish(),
+  dueDate: zod.coerce.date().nullish(),
+  createdAt: zod.coerce.date(),
+  subtotal: zod.number(),
+  items: zod.array(
+    zod.object({
+      id: zod.number(),
+      amenityName: zod.string(),
+      marketplaceItemId: zod.number().nullish(),
+      productName: zod.string(),
+      qty: zod.number(),
+      unitPrice: zod.number(),
+      total: zod.number(),
+    }),
+  ),
+});

@@ -13,6 +13,7 @@ export interface Notification {
   message: string;
   propertyId: number;
   propertyName: string;
+  invoiceId?: number | null;
   read: boolean;
   createdAt: Date;
 }

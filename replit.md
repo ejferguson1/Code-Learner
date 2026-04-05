@@ -27,13 +27,16 @@ A short-term rental (STR) inventory management system for cleaning businesses.
 - **Cleaner view**: Registered cleaners sign in with username+password; guest cleaners enter name only; mobile-friendly inventory form
 - **Cleaner accounts**: Admin invites cleaners; cleaner follows invite link → creates account (name, username, password) at `/invite/:token`
 - **Property Manager dashboard**: Invite-only access; overview of all properties and stock levels
-- **Admin panel** (6 tabs):
-  - **Inventory**: Full stock overview across all properties — color-coded cards (ok/low/critical/unchecked) with expandable amenity detail
+- **Admin panel** (7 tabs):
+  - **Inventory**: Full stock overview across all properties — color-coded cards (ok/low/critical/unchecked) with expandable amenity detail; **"Notify Manager" button** on low/critical-stock properties opens restock dialog
   - **Properties**: Full CRUD for properties; add/edit/delete properties without requiring a manager; assign existing invited managers or enter manually; `managerName`/`managerEmail` are now nullable
   - **Products**: Product catalog management for all amenities/supplies carried; full CRUD with price, unit, category, description, stock toggle; search and category filter pills; clicking stock badge toggles inStock via API
   - **Invitations**: Create and manage manager + cleaner invites; role selector dropdown; table shows role + status
   - **Team**: List of all registered cleaner accounts
+  - **Invoices**: Full invoice management — summary cards (total, awaiting payment, collected); status filter pills (All/Draft/Sent/Approved/Paid); table with view, mark-paid, delete actions; invoice detail dialog showing line items
   - **Profile**: Update admin username, email, password
+- **Restock notification flow**: Admin clicks "Notify Manager" on a low-stock property → dialog pre-fills low-stock items with quantities and prices → "Send Notification & Create Invoice" creates an invoice (status=sent) and sends a notification to the manager
+- **Manager invoice approval**: Manager sees `restock_request` notifications with special card showing invoice total; "View Invoice" opens full line-item detail; "Approve Restock" marks invoice as approved and auto-marks notification as read
 - **Invite-only manager access**: Admin generates invite tokens; managers use `/invite/:token` to verify access
 - **Cleaner invite with account creation**: Admin sends cleaner invite; cleaner creates account on invite page
 - **Low-stock alerts**: Customizable thresholds per property/amenity — notifications triggered automatically when stock drops below minimum

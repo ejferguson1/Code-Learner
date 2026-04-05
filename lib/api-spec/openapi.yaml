@@ -19,6 +19,7 @@ tags:
   - name: auth
   - name: admin
   - name: cleaners
+  - name: invoices
 
 paths:
   /healthz:
@@ -696,6 +697,153 @@ paths:
                 items:
                   $ref: "#/components/schemas/LowStockAlert"
 
+  /admin/invoices:
+    get:
+      tags: [invoices]
+      summary: List all invoices
+      parameters:
+        - in: query
+          name: status
+          schema:
+            type: string
+        - in: query
+          name: propertyId
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: List of invoices
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/InvoiceSummary"
+    post:
+      tags: [invoices]
+      summary: Create a new invoice
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateInvoiceBody"
+      responses:
+        "201":
+          description: Created invoice
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invoice"
+
+  /admin/invoices/{id}:
+    get:
+      tags: [invoices]
+      summary: Get invoice detail
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Invoice with items
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invoice"
+    patch:
+      tags: [invoices]
+      summary: Update invoice status/notes
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateInvoiceBody"
+      responses:
+        "200":
+          description: Updated invoice
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invoice"
+    delete:
+      tags: [invoices]
+      summary: Delete an invoice
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  /admin/send-restock:
+    post:
+      tags: [invoices]
+      summary: Create invoice and send low-stock notification to manager
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendRestockBody"
+      responses:
+        "201":
+          description: Created invoice and sent notification
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invoice"
+
+  /manager/invoices:
+    get:
+      tags: [invoices]
+      summary: List invoices for a property (manager view)
+      parameters:
+        - in: query
+          name: propertyId
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: List of invoices
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Invoice"
+
+  /manager/invoices/{id}/approve:
+    post:
+      tags: [invoices]
+      summary: Manager approves a restock invoice
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Approved invoice
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invoice"
+
 components:
   schemas:
     HealthStatus:
@@ -1206,13 +1354,16 @@ components:
           type: integer
         type:
           type: string
-          enum: [low_stock, order_placed, order_confirmed, order_delivered]
+          enum: [low_stock, order_placed, order_confirmed, order_delivered, restock_request]
         message:
           type: string
         propertyId:
           type: integer
         propertyName:
           type: string
+        invoiceId:
+          type: integer
+          nullable: true
         read:
           type: boolean
         createdAt:
@@ -1260,3 +1411,152 @@ components:
           type: integer
           nullable: true
       required: [propertyId, propertyName, amenityId, amenityName, currentQuantity, threshold]
+
+    InvoiceItem:
+      type: object
+      properties:
+        id:
+          type: integer
+        amenityName:
+          type: string
+        marketplaceItemId:
+          type: integer
+          nullable: true
+        productName:
+          type: string
+        qty:
+          type: integer
+        unitPrice:
+          type: number
+        total:
+          type: number
+      required: [id, amenityName, productName, qty, unitPrice, total]
+
+    Invoice:
+      type: object
+      properties:
+        id:
+          type: integer
+        propertyId:
+          type: integer
+        propertyName:
+          type: string
+        managerEmail:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum: [draft, sent, approved, paid]
+        notes:
+          type: string
+          nullable: true
+        dueDate:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        subtotal:
+          type: number
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/InvoiceItem'
+      required: [id, propertyId, propertyName, status, subtotal, items, createdAt]
+
+    InvoiceSummary:
+      type: object
+      properties:
+        id:
+          type: integer
+        propertyId:
+          type: integer
+        propertyName:
+          type: string
+        managerEmail:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum: [draft, sent, approved, paid]
+        notes:
+          type: string
+          nullable: true
+        dueDate:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        subtotal:
+          type: number
+        itemCount:
+          type: integer
+      required: [id, propertyId, propertyName, status, subtotal, itemCount, createdAt]
+
+    InvoiceLineItemInput:
+      type: object
+      properties:
+        amenityName:
+          type: string
+        marketplaceItemId:
+          type: integer
+          nullable: true
+        qty:
+          type: integer
+        unitPrice:
+          type: number
+      required: [amenityName, qty, unitPrice]
+
+    CreateInvoiceBody:
+      type: object
+      properties:
+        propertyId:
+          type: integer
+        managerEmail:
+          type: string
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+        dueDate:
+          type: string
+          nullable: true
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/InvoiceLineItemInput"
+      required: [propertyId, items]
+
+    UpdateInvoiceBody:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [draft, sent, approved, paid]
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+        dueDate:
+          type: string
+          nullable: true
+
+    SendRestockBody:
+      type: object
+      properties:
+        propertyId:
+          type: integer
+        notes:
+          type: string
+          nullable: true
+        dueDate:
+          type: string
+          nullable: true
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/InvoiceLineItemInput"
+      required: [propertyId, items]

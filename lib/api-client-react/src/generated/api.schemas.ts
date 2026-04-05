@@ -308,6 +308,7 @@ export const NotificationType = {
   order_placed: "order_placed",
   order_confirmed: "order_confirmed",
   order_delivered: "order_delivered",
+  restock_request: "restock_request",
 } as const;
 
 export interface Notification {
@@ -316,6 +317,7 @@ export interface Notification {
   message: string;
   propertyId: number;
   propertyName: string;
+  invoiceId?: number | null;
   read: boolean;
   createdAt: string;
 }
@@ -340,6 +342,100 @@ export interface LowStockAlert {
   marketplaceItemId?: number | null;
 }
 
+export interface InvoiceItem {
+  id: number;
+  amenityName: string;
+  marketplaceItemId?: number | null;
+  productName: string;
+  qty: number;
+  unitPrice: number;
+  total: number;
+}
+
+export type InvoiceStatus = (typeof InvoiceStatus)[keyof typeof InvoiceStatus];
+
+export const InvoiceStatus = {
+  draft: "draft",
+  sent: "sent",
+  approved: "approved",
+  paid: "paid",
+} as const;
+
+export interface Invoice {
+  id: number;
+  propertyId: number;
+  propertyName: string;
+  managerEmail?: string | null;
+  status: InvoiceStatus;
+  notes?: string | null;
+  dueDate?: string | null;
+  createdAt: string;
+  subtotal: number;
+  items: InvoiceItem[];
+}
+
+export type InvoiceSummaryStatus =
+  (typeof InvoiceSummaryStatus)[keyof typeof InvoiceSummaryStatus];
+
+export const InvoiceSummaryStatus = {
+  draft: "draft",
+  sent: "sent",
+  approved: "approved",
+  paid: "paid",
+} as const;
+
+export interface InvoiceSummary {
+  id: number;
+  propertyId: number;
+  propertyName: string;
+  managerEmail?: string | null;
+  status: InvoiceSummaryStatus;
+  notes?: string | null;
+  dueDate?: string | null;
+  createdAt: string;
+  subtotal: number;
+  itemCount: number;
+}
+
+export interface InvoiceLineItemInput {
+  amenityName: string;
+  marketplaceItemId?: number | null;
+  qty: number;
+  unitPrice: number;
+}
+
+export interface CreateInvoiceBody {
+  propertyId: number;
+  managerEmail?: string | null;
+  notes?: string | null;
+  dueDate?: string | null;
+  items: InvoiceLineItemInput[];
+}
+
+export type UpdateInvoiceBodyStatus =
+  | (typeof UpdateInvoiceBodyStatus)[keyof typeof UpdateInvoiceBodyStatus]
+  | null;
+
+export const UpdateInvoiceBodyStatus = {
+  draft: "draft",
+  sent: "sent",
+  approved: "approved",
+  paid: "paid",
+} as const;
+
+export interface UpdateInvoiceBody {
+  status?: UpdateInvoiceBodyStatus;
+  notes?: string | null;
+  dueDate?: string | null;
+}
+
+export interface SendRestockBody {
+  propertyId: number;
+  notes?: string | null;
+  dueDate?: string | null;
+  items: InvoiceLineItemInput[];
+}
+
 export type ListInventoryLogsParams = {
   propertyId?: number;
   limit?: number;
@@ -355,4 +451,13 @@ export type ListOrdersParams = {
 
 export type ListNotificationsParams = {
   unreadOnly?: boolean;
+};
+
+export type GetAdminInvoicesParams = {
+  status?: string;
+  propertyId?: number;
+};
+
+export type GetManagerInvoicesParams = {
+  propertyId: number;
 };

@@ -8,6 +8,7 @@ export const notificationsTable = pgTable("notifications", {
   type: text("type").notNull(),
   message: text("message").notNull(),
   propertyId: integer("property_id").notNull().references(() => propertiesTable.id, { onDelete: "cascade" }),
+  invoiceId: integer("invoice_id"),
   read: boolean("read").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });

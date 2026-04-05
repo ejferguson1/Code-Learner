@@ -1,6 +1,8 @@
 import { useState, useMemo, Fragment } from "react";
 import { useLocation } from "wouter";
 import { PropertyInventoryPanel } from "./property-inventory-panel";
+import { SendRestockDialog } from "./send-restock-dialog";
+import { InvoicesTab } from "./invoices-tab";
 import {
   useGetMe,
   useLogout,
@@ -44,7 +46,7 @@ import {
   ClipboardCheck, LogOut, Loader2, Mail, Plus, Trash2, Copy, Shield, User, Lock,
   BarChart3, Users, AlertTriangle, CheckCircle2, Clock, Package, ChevronDown, ChevronUp,
   Home, Key, ArrowLeft, Pencil, Building2, Search, Tag, DollarSign, Boxes, X, UserCheck,
-  ClipboardList, Eye,
+  ClipboardList, Eye, Send, Receipt,
 } from "lucide-react";
 import { format, formatDistanceToNow } from "date-fns";
 
@@ -69,7 +71,13 @@ function StatusBadge({ status }: { status: string }) {
 
 function OverviewTab({ enabled }: { enabled: boolean }) {
   const { data: overview, isLoading } = useGetAdminInventoryOverview({ query: { enabled } });
+  const { data: propertiesList } = useListProperties({ query: { enabled } });
   const [expanded, setExpanded] = useState<number | null>(null);
+  const [restockTarget, setRestockTarget] = useState<any | null>(null);
+  const propEmailMap = useMemo(
+    () => Object.fromEntries((propertiesList ?? []).map(p => [p.id, p.managerEmail])),
+    [propertiesList]
+  );
 
   if (isLoading) {
     return (
@@ -183,8 +191,30 @@ function OverviewTab({ enabled }: { enabled: boolean }) {
                         )}
                       </div>
                     </div>
-                    <div className="flex-shrink-0 text-muted-foreground pt-1">
-                      {isExpanded ? <ChevronUp className="h-5 w-5" /> : <ChevronDown className="h-5 w-5" />}
+                    <div className="flex items-center gap-2 flex-shrink-0 pt-0.5">
+                      {alertItems.length > 0 && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-8 gap-1.5 text-xs border-amber-300 text-amber-700 hover:bg-amber-50"
+                          onClick={e => {
+                            e.stopPropagation();
+                            setRestockTarget({
+                              propertyId: property.propertyId,
+                              propertyName: property.propertyName,
+                              propertyAddress: property.propertyAddress,
+                              managerEmail: propEmailMap[property.propertyId] ?? undefined,
+                              stockItems: property.stockItems,
+                            });
+                          }}
+                        >
+                          <Send className="h-3.5 w-3.5" />
+                          Notify Manager
+                        </Button>
+                      )}
+                      <div className="text-muted-foreground">
+                        {isExpanded ? <ChevronUp className="h-5 w-5" /> : <ChevronDown className="h-5 w-5" />}
+                      </div>
                     </div>
                   </div>
                 </button>
@@ -231,6 +261,12 @@ function OverviewTab({ enabled }: { enabled: boolean }) {
           );
         })}
       </div>
+
+      <SendRestockDialog
+        property={restockTarget}
+        open={!!restockTarget}
+        onOpenChange={open => { if (!open) setRestockTarget(null); }}
+      />
     </div>
   );
 }
@@ -1444,6 +1480,10 @@ export default function AdminDashboard() {
               <Users className="h-4 w-4" />
               <span className="hidden sm:inline">Team</span>
             </TabsTrigger>
+            <TabsTrigger value="invoices" className="gap-2">
+              <Receipt className="h-4 w-4" />
+              <span className="hidden sm:inline">Invoices</span>
+            </TabsTrigger>
             <TabsTrigger value="profile" className="gap-2">
               <User className="h-4 w-4" />
               <span className="hidden sm:inline">Profile</span>
@@ -1472,6 +1512,10 @@ export default function AdminDashboard() {
 
           <TabsContent value="team" className="mt-6">
             <TeamTab enabled={!!me?.authenticated} />
+          </TabsContent>
+
+          <TabsContent value="invoices" className="mt-6">
+            <InvoicesTab enabled={!!me?.authenticated} />
           </TabsContent>
 
           <TabsContent value="profile" className="mt-6">

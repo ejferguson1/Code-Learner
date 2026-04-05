@@ -14,4 +14,5 @@ export const NotificationType = {
   order_placed: "order_placed",
   order_confirmed: "order_confirmed",
   order_delivered: "order_delivered",
+  restock_request: "restock_request",
 } as const;
