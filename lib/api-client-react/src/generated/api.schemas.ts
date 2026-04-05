@@ -430,6 +430,7 @@ export interface UpdateInvoiceBody {
   status?: UpdateInvoiceBodyStatus;
   notes?: string | null;
   dueDate?: string | null;
+  items?: InvoiceLineItemInput[] | null;
 }
 
 export interface SendRestockBody {

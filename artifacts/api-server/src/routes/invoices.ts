@@ -148,10 +148,18 @@ router.post("/admin/invoices", async (req, res): Promise<void> => {
   res.status(201).json(await buildInvoiceResponse(invoice, prop.name));
 });
 
+const InvoiceItemInput = z.object({
+  amenityName: z.string(),
+  marketplaceItemId: z.number().int().optional(),
+  qty: z.number().int().positive(),
+  unitPrice: z.number().min(0),
+});
+
 const UpdateInvoiceBody = z.object({
   status: z.enum(["draft", "sent", "approved", "paid"]).optional(),
   notes: z.string().optional(),
   dueDate: z.string().nullable().optional(),
+  items: z.array(InvoiceItemInput).optional(),
 });
 
 // PATCH /api/admin/invoices/:id
@@ -175,8 +183,56 @@ router.patch("/admin/invoices/:id", async (req, res): Promise<void> => {
 
   if (!invoice) { res.status(404).json({ error: "Invoice not found" }); return; }
 
+  if (body.data.items !== undefined) {
+    await db.delete(invoiceItemsTable).where(eq(invoiceItemsTable.invoiceId, id));
+    if (body.data.items.length > 0) {
+      await db.insert(invoiceItemsTable).values(
+        body.data.items.map(i => ({
+          invoiceId: id,
+          amenityName: i.amenityName,
+          marketplaceItemId: i.marketplaceItemId ?? null,
+          qty: i.qty,
+          unitPrice: String(i.unitPrice),
+        }))
+      );
+    }
+  }
+
   const [prop] = await db.select().from(propertiesTable).where(eq(propertiesTable.id, invoice.propertyId));
   res.json(await buildInvoiceResponse(invoice, prop?.name ?? ""));
+});
+
+// POST /api/admin/invoices/:id/send  — notify manager and set status to "sent"
+router.post("/admin/invoices/:id/send", async (req, res): Promise<void> => {
+  const id = parseInt(req.params.id);
+  if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
+
+  const [invoiceRow] = await db
+    .select({ invoice: invoicesTable, propertyName: propertiesTable.name })
+    .from(invoicesTable)
+    .innerJoin(propertiesTable, eq(invoicesTable.propertyId, propertiesTable.id))
+    .where(eq(invoicesTable.id, id));
+
+  if (!invoiceRow) { res.status(404).json({ error: "Invoice not found" }); return; }
+
+  const items = await db.select().from(invoiceItemsTable).where(eq(invoiceItemsTable.invoiceId, id));
+  const subtotal = items.reduce((sum, i) => sum + parseFloat(i.unitPrice as unknown as string) * i.qty, 0);
+  const itemList = items.map(i => `• ${i.amenityName} (qty: ${i.qty})`).join("\n");
+
+  const [invoice] = await db
+    .update(invoicesTable)
+    .set({ status: "sent" })
+    .where(eq(invoicesTable.id, id))
+    .returning();
+
+  await db.insert(notificationsTable).values({
+    type: "restock_request",
+    message: `You have a new invoice for ${invoiceRow.propertyName}:\n${itemList}\n\nEstimated cost: $${subtotal.toFixed(2)}.`,
+    propertyId: invoiceRow.invoice.propertyId,
+    invoiceId: id,
+  });
+
+  res.json(await buildInvoiceResponse(invoice, invoiceRow.propertyName));
 });
 
 // DELETE /api/admin/invoices/:id

@@ -3770,6 +3770,82 @@ export const useDeleteAdminInvoicesId = <
 };
 
 /**
+ * @summary Send an invoice to the manager (creates notification, sets status to "sent")
+ */
+export const getPostAdminInvoicesIdSendUrl = (id: number) => {
+  return `/api/admin/invoices/${id}/send`;
+};
+
+export const postAdminInvoicesIdSend = async (
+  id: number,
+  options?: RequestInit,
+): Promise<Invoice> => {
+  return customFetch<Invoice>(getPostAdminInvoicesIdSendUrl(id), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+  });
+};
+
+export const getPostAdminInvoicesIdSendMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof postAdminInvoicesIdSend>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof postAdminInvoicesIdSend>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["postAdminInvoicesIdSend"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof postAdminInvoicesIdSend>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+    return postAdminInvoicesIdSend(id, requestOptions);
+  };
+  return { mutationFn, ...mutationOptions };
+};
+
+export type PostAdminInvoicesIdSendMutationResult = NonNullable<
+  Awaited<ReturnType<typeof postAdminInvoicesIdSend>>
+>;
+export type PostAdminInvoicesIdSendMutationError = ErrorType<unknown>;
+
+export const usePostAdminInvoicesIdSend = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof postAdminInvoicesIdSend>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationReturnType<
+  Awaited<ReturnType<typeof postAdminInvoicesIdSend>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getPostAdminInvoicesIdSendMutationOptions(options));
+};
+
+/**
  * @summary Create draft invoice and send low-stock notification offering manager the option to restock
  */
 export const getPostAdminSendRestockUrl = () => {

@@ -426,42 +426,42 @@ function PropertiesTab({ enabled, managerInvitations }: { enabled: boolean; mana
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-3 gap-3">
         <Card>
-          <CardContent className="pt-5">
-            <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center">
-                <Building2 className="h-5 w-5 text-primary" />
+          <CardContent className="pt-4 pb-4 px-3 sm:px-5">
+            <div className="flex flex-col sm:flex-row items-center sm:items-start gap-1.5 sm:gap-3">
+              <div className="h-8 w-8 sm:h-10 sm:w-10 rounded-lg bg-primary/10 flex items-center justify-center flex-shrink-0">
+                <Building2 className="h-4 w-4 sm:h-5 sm:w-5 text-primary" />
               </div>
-              <div>
-                <p className="text-2xl font-bold">{total}</p>
-                <p className="text-xs text-muted-foreground">Total Properties</p>
+              <div className="text-center sm:text-left min-w-0">
+                <p className="text-xl sm:text-2xl font-bold">{total}</p>
+                <p className="text-[10px] sm:text-xs text-muted-foreground leading-tight">Total</p>
               </div>
             </div>
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="pt-5">
-            <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-lg bg-emerald-100 flex items-center justify-center">
-                <UserCheck className="h-5 w-5 text-emerald-600" />
+          <CardContent className="pt-4 pb-4 px-3 sm:px-5">
+            <div className="flex flex-col sm:flex-row items-center sm:items-start gap-1.5 sm:gap-3">
+              <div className="h-8 w-8 sm:h-10 sm:w-10 rounded-lg bg-emerald-100 flex items-center justify-center flex-shrink-0">
+                <UserCheck className="h-4 w-4 sm:h-5 sm:w-5 text-emerald-600" />
               </div>
-              <div>
-                <p className="text-2xl font-bold">{assigned}</p>
-                <p className="text-xs text-muted-foreground">Manager Assigned</p>
+              <div className="text-center sm:text-left min-w-0">
+                <p className="text-xl sm:text-2xl font-bold">{assigned}</p>
+                <p className="text-[10px] sm:text-xs text-muted-foreground leading-tight">Assigned</p>
               </div>
             </div>
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="pt-5">
-            <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-lg bg-amber-100 flex items-center justify-center">
-                <Home className="h-5 w-5 text-amber-600" />
+          <CardContent className="pt-4 pb-4 px-3 sm:px-5">
+            <div className="flex flex-col sm:flex-row items-center sm:items-start gap-1.5 sm:gap-3">
+              <div className="h-8 w-8 sm:h-10 sm:w-10 rounded-lg bg-amber-100 flex items-center justify-center flex-shrink-0">
+                <Home className="h-4 w-4 sm:h-5 sm:w-5 text-amber-600" />
               </div>
-              <div>
-                <p className="text-2xl font-bold">{unassigned}</p>
-                <p className="text-xs text-muted-foreground">Unassigned</p>
+              <div className="text-center sm:text-left min-w-0">
+                <p className="text-xl sm:text-2xl font-bold">{unassigned}</p>
+                <p className="text-[10px] sm:text-xs text-muted-foreground leading-tight">Unassigned</p>
               </div>
             </div>
           </CardContent>
@@ -486,7 +486,7 @@ function PropertiesTab({ enabled, managerInvitations }: { enabled: boolean; mana
             </Button>
           </div>
         </CardHeader>
-        <CardContent className="p-0 overflow-x-auto">
+        <CardContent className="p-0">
           {isLoading ? (
             <div className="p-6 space-y-3">
               {[1, 2, 3].map(i => <Skeleton key={i} className="h-12 w-full" />)}
@@ -498,82 +498,127 @@ function PropertiesTab({ enabled, managerInvitations }: { enabled: boolean; mana
               <p className="text-xs text-muted-foreground mt-1">Click "Add Property" to get started.</p>
             </div>
           ) : (
-            <Table className="min-w-[580px]">
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Property</TableHead>
-                  <TableHead>Address</TableHead>
-                  <TableHead>Manager</TableHead>
-                  <TableHead>Added</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {properties.map(p => (
-                  <Fragment key={p.id}>
-                  <TableRow className={expandedPropertyId === p.id ? "bg-muted/20" : undefined}>
-                    <TableCell className="font-medium max-w-[160px]">
-                      <span className="block truncate" title={p.name}>{p.name}</span>
-                    </TableCell>
-                    <TableCell className="text-muted-foreground text-sm max-w-[180px]">
-                      <span className="block truncate" title={p.address}>{p.address}</span>
-                    </TableCell>
-                    <TableCell className="max-w-[160px]">
-                      {p.managerEmail ? (
-                        <div className="min-w-0">
-                          <p className="text-sm font-medium truncate" title={p.managerName || p.managerEmail}>{p.managerName || p.managerEmail}</p>
-                          {p.managerName && <p className="text-xs text-muted-foreground truncate" title={p.managerEmail}>{p.managerEmail}</p>}
-                        </div>
-                      ) : (
-                        <Badge variant="outline" className="text-muted-foreground gap-1">
-                          <X className="h-3 w-3" />
-                          Unassigned
-                        </Badge>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-muted-foreground text-sm whitespace-nowrap">
-                      {format(new Date(p.createdAt), "MMM d, yyyy")}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <div className="flex items-center justify-end gap-1">
-                        <Button
-                          variant={expandedPropertyId === p.id ? "secondary" : "ghost"}
-                          size="sm"
-                          onClick={() => setExpandedPropertyId(expandedPropertyId === p.id ? null : p.id)}
-                          className="gap-1.5 text-xs text-primary hover:text-primary"
-                        >
-                          <ClipboardList className="h-3.5 w-3.5" />
-                          Inventory
-                          {expandedPropertyId === p.id
-                            ? <ChevronUp className="h-3 w-3" />
-                            : <ChevronDown className="h-3 w-3" />}
-                        </Button>
-                        <Button variant="ghost" size="sm" onClick={() => openEdit(p)} className="gap-1.5 text-xs">
-                          <Pencil className="h-3.5 w-3.5" />
-                          Edit
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="text-destructive hover:text-destructive"
-                          onClick={() => setDeleteTarget(p)}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                  {expandedPropertyId === p.id && (
-                    <TableRow className="hover:bg-transparent">
-                      <TableCell colSpan={5} className="p-0">
-                        <PropertyInventoryPanel property={p} />
-                      </TableCell>
+            <>
+              {/* Desktop table */}
+              <div className="hidden md:block overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Property</TableHead>
+                      <TableHead>Address</TableHead>
+                      <TableHead>Manager</TableHead>
+                      <TableHead>Added</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
                     </TableRow>
-                  )}
-                  </Fragment>
+                  </TableHeader>
+                  <TableBody>
+                    {properties.map(p => (
+                      <Fragment key={p.id}>
+                      <TableRow className={expandedPropertyId === p.id ? "bg-muted/20" : undefined}>
+                        <TableCell className="font-medium max-w-[160px]">
+                          <span className="block truncate" title={p.name}>{p.name}</span>
+                        </TableCell>
+                        <TableCell className="text-muted-foreground text-sm max-w-[180px]">
+                          <span className="block truncate" title={p.address}>{p.address}</span>
+                        </TableCell>
+                        <TableCell className="max-w-[160px]">
+                          {p.managerEmail ? (
+                            <div className="min-w-0">
+                              <p className="text-sm font-medium truncate" title={p.managerName || p.managerEmail}>{p.managerName || p.managerEmail}</p>
+                              {p.managerName && <p className="text-xs text-muted-foreground truncate" title={p.managerEmail}>{p.managerEmail}</p>}
+                            </div>
+                          ) : (
+                            <Badge variant="outline" className="text-muted-foreground gap-1">
+                              <X className="h-3 w-3" />Unassigned
+                            </Badge>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-muted-foreground text-sm whitespace-nowrap">
+                          {format(new Date(p.createdAt), "MMM d, yyyy")}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <div className="flex items-center justify-end gap-1">
+                            <Button
+                              variant={expandedPropertyId === p.id ? "secondary" : "ghost"}
+                              size="sm"
+                              onClick={() => setExpandedPropertyId(expandedPropertyId === p.id ? null : p.id)}
+                              className="gap-1.5 text-xs text-primary hover:text-primary"
+                            >
+                              <ClipboardList className="h-3.5 w-3.5" />
+                              Inventory
+                              {expandedPropertyId === p.id ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+                            </Button>
+                            <Button variant="ghost" size="sm" onClick={() => openEdit(p)} className="gap-1.5 text-xs">
+                              <Pencil className="h-3.5 w-3.5" />Edit
+                            </Button>
+                            <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" onClick={() => setDeleteTarget(p)}>
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                      {expandedPropertyId === p.id && (
+                        <TableRow className="hover:bg-transparent">
+                          <TableCell colSpan={5} className="p-0">
+                            <PropertyInventoryPanel property={p} />
+                          </TableCell>
+                        </TableRow>
+                      )}
+                      </Fragment>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+
+              {/* Mobile card list */}
+              <div className="md:hidden divide-y">
+                {properties.map(p => (
+                  <div key={p.id} className="p-4 space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-medium text-sm">{p.name}</p>
+                        <p className="text-xs text-muted-foreground mt-0.5">{p.address}</p>
+                        {p.managerEmail ? (
+                          <p className="text-xs text-muted-foreground mt-0.5">
+                            {p.managerName ? `${p.managerName} · ` : ""}{p.managerEmail}
+                          </p>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground mt-0.5">
+                            <X className="h-3 w-3" />Unassigned
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-xs text-muted-foreground whitespace-nowrap flex-shrink-0">
+                        {format(new Date(p.createdAt), "MMM d, yy")}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <Button
+                        variant={expandedPropertyId === p.id ? "secondary" : "outline"}
+                        size="sm"
+                        onClick={() => setExpandedPropertyId(expandedPropertyId === p.id ? null : p.id)}
+                        className="gap-1 text-xs h-7 text-primary"
+                      >
+                        <ClipboardList className="h-3 w-3" />
+                        Inventory
+                        {expandedPropertyId === p.id ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+                      </Button>
+                      <Button variant="outline" size="sm" onClick={() => openEdit(p)} className="gap-1 text-xs h-7">
+                        <Pencil className="h-3 w-3" />Edit
+                      </Button>
+                      <Button variant="outline" size="sm" className="text-destructive border-destructive/30 h-7 px-2" onClick={() => setDeleteTarget(p)}>
+                        <Trash2 className="h-3 w-3" />
+                      </Button>
+                    </div>
+                    {expandedPropertyId === p.id && (
+                      <div className="pt-2">
+                        <PropertyInventoryPanel property={p} />
+                      </div>
+                    )}
+                  </div>
                 ))}
-              </TableBody>
-            </Table>
+              </div>
+            </>
           )}
         </CardContent>
       </Card>
@@ -940,65 +985,99 @@ function ProductsTab({ enabled }: { enabled: boolean }) {
               </p>
             </div>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Product</TableHead>
-                  <TableHead>Category</TableHead>
-                  <TableHead>Price</TableHead>
-                  <TableHead>Unit</TableHead>
-                  <TableHead>Stock Status</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
+            <>
+              {/* Desktop table */}
+              <div className="hidden md:block">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Product</TableHead>
+                      <TableHead>Category</TableHead>
+                      <TableHead>Price</TableHead>
+                      <TableHead>Unit</TableHead>
+                      <TableHead>Stock Status</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filtered.map(p => (
+                      <TableRow key={p.id}>
+                        <TableCell>
+                          <div>
+                            <p className="font-medium">{p.name}</p>
+                            {p.description && <p className="text-xs text-muted-foreground truncate max-w-[200px]">{p.description}</p>}
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant="secondary" className="gap-1">
+                            <Tag className="h-3 w-3" />{p.category}
+                          </Badge>
+                        </TableCell>
+                        <TableCell><span className="font-semibold">${Number(p.price).toFixed(2)}</span></TableCell>
+                        <TableCell className="text-muted-foreground text-sm">{p.unit}</TableCell>
+                        <TableCell>
+                          <button
+                            onClick={() => handleToggleStock(p)}
+                            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors ${p.inStock ? "bg-emerald-100 text-emerald-800 border-emerald-200 hover:bg-emerald-200" : "bg-red-100 text-red-800 border-red-200 hover:bg-red-200"}`}
+                          >
+                            {p.inStock ? <CheckCircle2 className="h-3 w-3" /> : <X className="h-3 w-3" />}
+                            {p.inStock ? "In Stock" : "Out of Stock"}
+                          </button>
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <div className="flex items-center justify-end gap-1">
+                            <Button variant="ghost" size="sm" onClick={() => openEdit(p)} className="gap-1.5 text-xs">
+                              <Pencil className="h-3.5 w-3.5" />Edit
+                            </Button>
+                            <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" onClick={() => setDeleteTarget(p)}>
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+
+              {/* Mobile card list */}
+              <div className="md:hidden divide-y">
                 {filtered.map(p => (
-                  <TableRow key={p.id}>
-                    <TableCell>
-                      <div>
-                        <p className="font-medium">{p.name}</p>
-                        {p.description && <p className="text-xs text-muted-foreground truncate max-w-[200px]">{p.description}</p>}
+                  <div key={p.id} className="p-4 space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-medium text-sm">{p.name}</p>
+                        {p.description && <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{p.description}</p>}
+                        <div className="flex items-center gap-2 mt-1 flex-wrap">
+                          <Badge variant="secondary" className="gap-1 text-xs">
+                            <Tag className="h-2.5 w-2.5" />{p.category}
+                          </Badge>
+                          <span className="text-xs text-muted-foreground">{p.unit}</span>
+                        </div>
                       </div>
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant="secondary" className="gap-1">
-                        <Tag className="h-3 w-3" />
-                        {p.category}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>
-                      <span className="font-semibold">${Number(p.price).toFixed(2)}</span>
-                    </TableCell>
-                    <TableCell className="text-muted-foreground text-sm">{p.unit}</TableCell>
-                    <TableCell>
-                      <button
-                        onClick={() => handleToggleStock(p)}
-                        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors ${p.inStock ? "bg-emerald-100 text-emerald-800 border-emerald-200 hover:bg-emerald-200" : "bg-red-100 text-red-800 border-red-200 hover:bg-red-200"}`}
-                      >
-                        {p.inStock ? <CheckCircle2 className="h-3 w-3" /> : <X className="h-3 w-3" />}
-                        {p.inStock ? "In Stock" : "Out of Stock"}
-                      </button>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <div className="flex items-center justify-end gap-1">
-                        <Button variant="ghost" size="sm" onClick={() => openEdit(p)} className="gap-1.5 text-xs">
-                          <Pencil className="h-3.5 w-3.5" />
-                          Edit
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="text-destructive hover:text-destructive"
-                          onClick={() => setDeleteTarget(p)}
+                      <div className="text-right flex-shrink-0">
+                        <p className="font-bold text-sm">${Number(p.price).toFixed(2)}</p>
+                        <button
+                          onClick={() => handleToggleStock(p)}
+                          className={`mt-1 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold transition-colors ${p.inStock ? "bg-emerald-100 text-emerald-800 border-emerald-200" : "bg-red-100 text-red-800 border-red-200"}`}
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
+                          {p.inStock ? <CheckCircle2 className="h-2.5 w-2.5" /> : <X className="h-2.5 w-2.5" />}
+                          {p.inStock ? "In Stock" : "Out of Stock"}
+                        </button>
                       </div>
-                    </TableCell>
-                  </TableRow>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <Button variant="outline" size="sm" onClick={() => openEdit(p)} className="gap-1 text-xs h-7">
+                        <Pencil className="h-3 w-3" />Edit
+                      </Button>
+                      <Button variant="outline" size="sm" className="text-destructive border-destructive/30 h-7 px-2" onClick={() => setDeleteTarget(p)}>
+                        <Trash2 className="h-3 w-3" />
+                      </Button>
+                    </div>
+                  </div>
                 ))}
-              </TableBody>
-            </Table>
+              </div>
+            </>
           )}
         </CardContent>
       </Card>
@@ -1250,71 +1329,92 @@ function InvitationsTab({
               <p className="text-sm text-muted-foreground">No invitations yet.</p>
             </div>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Email</TableHead>
-                  <TableHead>Role</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Sent</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
+            <>
+              {/* Desktop table */}
+              <div className="hidden md:block">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Email</TableHead>
+                      <TableHead>Role</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Sent</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filtered.map((inv) => (
+                      <TableRow key={inv.id}>
+                        <TableCell className="font-medium">{inv.email}</TableCell>
+                        <TableCell>
+                          {(inv.role ?? "manager") === "cleaner" ? (
+                            <Badge variant="outline" className="gap-1"><Key className="h-3 w-3" />Cleaner</Badge>
+                          ) : (
+                            <Badge variant="outline" className="gap-1"><Home className="h-3 w-3" />Manager</Badge>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          {inv.used ? (
+                            <Badge className="bg-emerald-600 hover:bg-emerald-700 gap-1"><CheckCircle2 className="h-3 w-3" />Used</Badge>
+                          ) : (
+                            <Badge variant="secondary">Pending</Badge>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-muted-foreground text-sm">
+                          {format(new Date(inv.createdAt), "MMM d, yyyy")}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <div className="flex items-center justify-end gap-1">
+                            <Button variant="ghost" size="sm" className="gap-1.5 text-xs" onClick={() => { navigator.clipboard.writeText(getInviteLink(inv.token)); toast({ title: "Link copied!" }); }}>
+                              <Copy className="h-3.5 w-3.5" />Copy Link
+                            </Button>
+                            <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" onClick={() => handleDelete(inv.id)}>
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+
+              {/* Mobile card list */}
+              <div className="md:hidden divide-y">
                 {filtered.map((inv) => (
-                  <TableRow key={inv.id}>
-                    <TableCell className="font-medium">{inv.email}</TableCell>
-                    <TableCell>
-                      {(inv.role ?? "manager") === "cleaner" ? (
-                        <Badge variant="outline" className="gap-1">
-                          <Key className="h-3 w-3" />Cleaner
-                        </Badge>
-                      ) : (
-                        <Badge variant="outline" className="gap-1">
-                          <Home className="h-3 w-3" />Manager
-                        </Badge>
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      {inv.used ? (
-                        <Badge className="bg-emerald-600 hover:bg-emerald-700 gap-1">
-                          <CheckCircle2 className="h-3 w-3" />Used
-                        </Badge>
-                      ) : (
-                        <Badge variant="secondary">Pending</Badge>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-muted-foreground text-sm">
-                      {format(new Date(inv.createdAt), "MMM d, yyyy")}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <div className="flex items-center justify-end gap-1">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="gap-1.5 text-xs"
-                          onClick={() => {
-                            navigator.clipboard.writeText(getInviteLink(inv.token));
-                            toast({ title: "Link copied!" });
-                          }}
-                        >
-                          <Copy className="h-3.5 w-3.5" />
-                          Copy Link
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="text-destructive hover:text-destructive"
-                          onClick={() => handleDelete(inv.id)}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
+                  <div key={inv.id} className="p-4 space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-medium text-sm break-all">{inv.email}</p>
+                        <div className="flex items-center gap-2 mt-1 flex-wrap">
+                          {(inv.role ?? "manager") === "cleaner" ? (
+                            <Badge variant="outline" className="gap-1 text-xs"><Key className="h-2.5 w-2.5" />Cleaner</Badge>
+                          ) : (
+                            <Badge variant="outline" className="gap-1 text-xs"><Home className="h-2.5 w-2.5" />Manager</Badge>
+                          )}
+                          {inv.used ? (
+                            <Badge className="bg-emerald-600 gap-1 text-xs"><CheckCircle2 className="h-2.5 w-2.5" />Used</Badge>
+                          ) : (
+                            <Badge variant="secondary" className="text-xs">Pending</Badge>
+                          )}
+                        </div>
                       </div>
-                    </TableCell>
-                  </TableRow>
+                      <span className="text-xs text-muted-foreground whitespace-nowrap flex-shrink-0">
+                        {format(new Date(inv.createdAt), "MMM d, yy")}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <Button variant="outline" size="sm" className="gap-1 text-xs h-7" onClick={() => { navigator.clipboard.writeText(getInviteLink(inv.token)); toast({ title: "Link copied!" }); }}>
+                        <Copy className="h-3 w-3" />Copy Link
+                      </Button>
+                      <Button variant="outline" size="sm" className="text-destructive border-destructive/30 h-7 px-2" onClick={() => handleDelete(inv.id)}>
+                        <Trash2 className="h-3 w-3" />
+                      </Button>
+                    </div>
+                  </div>
                 ))}
-              </TableBody>
-            </Table>
+              </div>
+            </>
           )}
         </CardContent>
       </Card>
@@ -1350,28 +1450,49 @@ function TeamTab({ enabled }: { enabled: boolean }) {
             </p>
           </div>
         ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Name</TableHead>
-                <TableHead>Username</TableHead>
-                <TableHead>Email</TableHead>
-                <TableHead>Joined</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
+          <>
+            {/* Desktop table */}
+            <div className="hidden md:block">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Name</TableHead>
+                    <TableHead>Username</TableHead>
+                    <TableHead>Email</TableHead>
+                    <TableHead>Joined</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {cleaners.map((c) => (
+                    <TableRow key={c.id}>
+                      <TableCell className="font-medium">{c.name}</TableCell>
+                      <TableCell className="text-muted-foreground font-mono text-sm">@{c.username}</TableCell>
+                      <TableCell className="text-muted-foreground">{c.email ?? "—"}</TableCell>
+                      <TableCell className="text-muted-foreground text-sm">
+                        {format(new Date(c.createdAt), "MMM d, yyyy")}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+
+            {/* Mobile card list */}
+            <div className="md:hidden divide-y">
               {cleaners.map((c) => (
-                <TableRow key={c.id}>
-                  <TableCell className="font-medium">{c.name}</TableCell>
-                  <TableCell className="text-muted-foreground font-mono text-sm">@{c.username}</TableCell>
-                  <TableCell className="text-muted-foreground">{c.email ?? "—"}</TableCell>
-                  <TableCell className="text-muted-foreground text-sm">
-                    {format(new Date(c.createdAt), "MMM d, yyyy")}
-                  </TableCell>
-                </TableRow>
+                <div key={c.id} className="p-4 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="font-medium text-sm">{c.name}</p>
+                    <p className="text-xs text-muted-foreground font-mono mt-0.5">@{c.username}</p>
+                    {c.email && <p className="text-xs text-muted-foreground mt-0.5 break-all">{c.email}</p>}
+                  </div>
+                  <span className="text-xs text-muted-foreground whitespace-nowrap flex-shrink-0">
+                    {format(new Date(c.createdAt), "MMM d, yy")}
+                  </span>
+                </div>
               ))}
-            </TableBody>
-          </Table>
+            </div>
+          </>
         )}
       </CardContent>
     </Card>
