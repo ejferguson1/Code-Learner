@@ -1,22 +1,37 @@
 openapi: 3.1.0
 info:
-  # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: STR Inventory Tracker API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: properties
+    description: Property management
+  - name: amenities
+    description: Amenity catalog
+  - name: inventory
+    description: Inventory logs
+  - name: thresholds
+    description: Low-stock thresholds
+  - name: marketplace
+    description: Marketplace items
+  - name: orders
+    description: Purchase orders
+  - name: notifications
+    description: Notifications
+  - name: dashboard
+    description: Dashboard summaries
+
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,6 +39,456 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /properties:
+    get:
+      operationId: listProperties
+      tags: [properties]
+      summary: List all properties
+      responses:
+        "200":
+          description: List of properties
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Property"
+    post:
+      operationId: createProperty
+      tags: [properties]
+      summary: Create a property
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePropertyBody"
+      responses:
+        "201":
+          description: Created property
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Property"
+
+  /properties/{id}:
+    get:
+      operationId: getProperty
+      tags: [properties]
+      summary: Get a property
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Property
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Property"
+    put:
+      operationId: updateProperty
+      tags: [properties]
+      summary: Update a property
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePropertyBody"
+      responses:
+        "200":
+          description: Updated property
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Property"
+    delete:
+      operationId: deleteProperty
+      tags: [properties]
+      summary: Delete a property
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  /amenities:
+    get:
+      operationId: listAmenities
+      tags: [amenities]
+      summary: List all amenity types
+      responses:
+        "200":
+          description: List of amenities
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Amenity"
+    post:
+      operationId: createAmenity
+      tags: [amenities]
+      summary: Create an amenity type
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAmenityBody"
+      responses:
+        "201":
+          description: Created amenity
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Amenity"
+
+  /amenities/{id}:
+    put:
+      operationId: updateAmenity
+      tags: [amenities]
+      summary: Update an amenity
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAmenityBody"
+      responses:
+        "200":
+          description: Updated amenity
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Amenity"
+    delete:
+      operationId: deleteAmenity
+      tags: [amenities]
+      summary: Delete an amenity
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  /inventory:
+    get:
+      operationId: listInventoryLogs
+      tags: [inventory]
+      summary: List inventory logs
+      parameters:
+        - name: propertyId
+          in: query
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Inventory logs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/InventoryLog"
+    post:
+      operationId: submitInventory
+      tags: [inventory]
+      summary: Submit an inventory check (cleaner logs quantities)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubmitInventoryBody"
+      responses:
+        "201":
+          description: Submitted inventory check with any triggered alerts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InventorySubmitResult"
+
+  /inventory/latest:
+    get:
+      operationId: getLatestInventory
+      tags: [inventory]
+      summary: Get latest inventory snapshot per property
+      responses:
+        "200":
+          description: Latest inventory per property
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PropertyInventorySnapshot"
+
+  /thresholds:
+    get:
+      operationId: listThresholds
+      tags: [thresholds]
+      summary: List thresholds for a property
+      parameters:
+        - name: propertyId
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Thresholds
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Threshold"
+    post:
+      operationId: upsertThreshold
+      tags: [thresholds]
+      summary: Set threshold for a property+amenity
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpsertThresholdBody"
+      responses:
+        "200":
+          description: Threshold saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Threshold"
+
+  /marketplace:
+    get:
+      operationId: listMarketplaceItems
+      tags: [marketplace]
+      summary: List all marketplace items
+      responses:
+        "200":
+          description: Marketplace items
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MarketplaceItem"
+    post:
+      operationId: createMarketplaceItem
+      tags: [marketplace]
+      summary: Add a marketplace item
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateMarketplaceItemBody"
+      responses:
+        "201":
+          description: Created marketplace item
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MarketplaceItem"
+
+  /marketplace/{id}:
+    put:
+      operationId: updateMarketplaceItem
+      tags: [marketplace]
+      summary: Update marketplace item
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateMarketplaceItemBody"
+      responses:
+        "200":
+          description: Updated item
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MarketplaceItem"
+    delete:
+      operationId: deleteMarketplaceItem
+      tags: [marketplace]
+      summary: Delete marketplace item
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  /orders:
+    get:
+      operationId: listOrders
+      tags: [orders]
+      summary: List purchase orders
+      parameters:
+        - name: propertyId
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Orders
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Order"
+    post:
+      operationId: createOrder
+      tags: [orders]
+      summary: Create a purchase order
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateOrderBody"
+      responses:
+        "201":
+          description: Created order
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+
+  /orders/{id}/status:
+    patch:
+      operationId: updateOrderStatus
+      tags: [orders]
+      summary: Update order status
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateOrderStatusBody"
+      responses:
+        "200":
+          description: Updated order
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+
+  /notifications:
+    get:
+      operationId: listNotifications
+      tags: [notifications]
+      summary: List notifications
+      parameters:
+        - name: unreadOnly
+          in: query
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: Notifications
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Notification"
+
+  /notifications/{id}/read:
+    patch:
+      operationId: markNotificationRead
+      tags: [notifications]
+      summary: Mark notification as read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Notification marked read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Notification"
+
+  /dashboard/summary:
+    get:
+      operationId: getDashboardSummary
+      tags: [dashboard]
+      summary: Get dashboard summary stats
+      responses:
+        "200":
+          description: Dashboard summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardSummary"
+
+  /dashboard/low-stock:
+    get:
+      operationId: getLowStockAlerts
+      tags: [dashboard]
+      summary: Get all items currently below threshold
+      responses:
+        "200":
+          description: Low stock alerts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/LowStockAlert"
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +499,433 @@ components:
       required:
         - status
 
+    Property:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        address:
+          type: string
+        managerName:
+          type: string
+        managerEmail:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - name
+        - address
+        - managerName
+        - managerEmail
+        - createdAt
+
+    CreatePropertyBody:
+      type: object
+      properties:
+        name:
+          type: string
+        address:
+          type: string
+        managerName:
+          type: string
+        managerEmail:
+          type: string
+      required:
+        - name
+        - address
+        - managerName
+        - managerEmail
+
+    Amenity:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        unit:
+          type: string
+        category:
+          type: string
+      required:
+        - id
+        - name
+        - unit
+        - category
+
+    CreateAmenityBody:
+      type: object
+      properties:
+        name:
+          type: string
+        unit:
+          type: string
+        category:
+          type: string
+      required:
+        - name
+        - unit
+        - category
+
+    InventoryLog:
+      type: object
+      properties:
+        id:
+          type: integer
+        propertyId:
+          type: integer
+        propertyName:
+          type: string
+        cleanerName:
+          type: string
+        submittedAt:
+          type: string
+          format: date-time
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/InventoryLogItem"
+      required:
+        - id
+        - propertyId
+        - propertyName
+        - cleanerName
+        - submittedAt
+        - items
+
+    InventoryLogItem:
+      type: object
+      properties:
+        amenityId:
+          type: integer
+        amenityName:
+          type: string
+        quantity:
+          type: integer
+        unit:
+          type: string
+        belowThreshold:
+          type: boolean
+        threshold:
+          type: integer
+          nullable: true
+      required:
+        - amenityId
+        - amenityName
+        - quantity
+        - unit
+        - belowThreshold
+
+    SubmitInventoryBody:
+      type: object
+      properties:
+        propertyId:
+          type: integer
+        cleanerName:
+          type: string
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              amenityId:
+                type: integer
+              quantity:
+                type: integer
+            required:
+              - amenityId
+              - quantity
+      required:
+        - propertyId
+        - cleanerName
+        - items
+
+    InventorySubmitResult:
+      type: object
+      properties:
+        log:
+          $ref: "#/components/schemas/InventoryLog"
+        alertsTriggered:
+          type: integer
+        lowStockItems:
+          type: array
+          items:
+            type: string
+      required:
+        - log
+        - alertsTriggered
+        - lowStockItems
+
+    PropertyInventorySnapshot:
+      type: object
+      properties:
+        propertyId:
+          type: integer
+        propertyName:
+          type: string
+        lastChecked:
+          type: string
+          format: date-time
+          nullable: true
+        cleanerName:
+          type: string
+          nullable: true
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/InventoryLogItem"
+      required:
+        - propertyId
+        - propertyName
+        - items
+
+    Threshold:
+      type: object
+      properties:
+        id:
+          type: integer
+        propertyId:
+          type: integer
+        amenityId:
+          type: integer
+        amenityName:
+          type: string
+        minQuantity:
+          type: integer
+      required:
+        - id
+        - propertyId
+        - amenityId
+        - amenityName
+        - minQuantity
+
+    UpsertThresholdBody:
+      type: object
+      properties:
+        propertyId:
+          type: integer
+        amenityId:
+          type: integer
+        minQuantity:
+          type: integer
+      required:
+        - propertyId
+        - amenityId
+        - minQuantity
+
+    MarketplaceItem:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        description:
+          type: string
+        price:
+          type: number
+        unit:
+          type: string
+        category:
+          type: string
+        inStock:
+          type: boolean
+        amenityId:
+          type: integer
+          nullable: true
+      required:
+        - id
+        - name
+        - description
+        - price
+        - unit
+        - category
+        - inStock
+
+    CreateMarketplaceItemBody:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        price:
+          type: number
+        unit:
+          type: string
+        category:
+          type: string
+        inStock:
+          type: boolean
+        amenityId:
+          type: integer
+          nullable: true
+      required:
+        - name
+        - description
+        - price
+        - unit
+        - category
+        - inStock
+
+    Order:
+      type: object
+      properties:
+        id:
+          type: integer
+        propertyId:
+          type: integer
+        propertyName:
+          type: string
+        status:
+          type: string
+          enum: [pending, confirmed, delivered, cancelled]
+        totalPrice:
+          type: number
+        createdAt:
+          type: string
+          format: date-time
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderItem"
+      required:
+        - id
+        - propertyId
+        - propertyName
+        - status
+        - totalPrice
+        - createdAt
+        - items
+
+    OrderItem:
+      type: object
+      properties:
+        marketplaceItemId:
+          type: integer
+        itemName:
+          type: string
+        quantity:
+          type: integer
+        unitPrice:
+          type: number
+      required:
+        - marketplaceItemId
+        - itemName
+        - quantity
+        - unitPrice
+
+    CreateOrderBody:
+      type: object
+      properties:
+        propertyId:
+          type: integer
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              marketplaceItemId:
+                type: integer
+              quantity:
+                type: integer
+            required:
+              - marketplaceItemId
+              - quantity
+      required:
+        - propertyId
+        - items
+
+    UpdateOrderStatusBody:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [pending, confirmed, delivered, cancelled]
+      required:
+        - status
+
+    Notification:
+      type: object
+      properties:
+        id:
+          type: integer
+        type:
+          type: string
+          enum: [low_stock, order_placed, order_confirmed, order_delivered]
+        message:
+          type: string
+        propertyId:
+          type: integer
+        propertyName:
+          type: string
+        read:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - type
+        - message
+        - propertyId
+        - propertyName
+        - read
+        - createdAt
+
+    DashboardSummary:
+      type: object
+      properties:
+        totalProperties:
+          type: integer
+        totalAmenities:
+          type: integer
+        totalChecksToday:
+          type: integer
+        lowStockCount:
+          type: integer
+        pendingOrders:
+          type: integer
+        unreadNotifications:
+          type: integer
+      required:
+        - totalProperties
+        - totalAmenities
+        - totalChecksToday
+        - lowStockCount
+        - pendingOrders
+        - unreadNotifications
+
+    LowStockAlert:
+      type: object
+      properties:
+        propertyId:
+          type: integer
+        propertyName:
+          type: string
+        amenityId:
+          type: integer
+        amenityName:
+          type: string
+        currentQuantity:
+          type: integer
+        threshold:
+          type: integer
+        lastChecked:
+          type: string
+          format: date-time
+          nullable: true
+        marketplaceItemId:
+          type: integer
+          nullable: true
+      required:
+        - propertyId
+        - propertyName
+        - amenityId
+        - amenityName
+        - currentQuantity
+        - threshold
