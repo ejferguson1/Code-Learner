@@ -4,14 +4,15 @@ import { useAdminLogin, useCleanerLogin } from "@workspace/api-client-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useRole } from "@/hooks/use-role";
 import {
-  ClipboardCheck, CheckCircle2, Key, Home, Shield, ArrowRight, Loader2, Lock, Eye, EyeOff, User,
+  ClipboardCheck, CheckCircle2, Key, Home, Shield, ArrowRight, Loader2, Lock, Eye, EyeOff,
+  HelpCircle, Mail, UserCheck,
 } from "lucide-react";
 
 type Tab = "cleaner" | "manager" | "admin";
-type CleanerMode = "registered" | "guest";
 
 const FEATURES = [
   "Log amenity stock during every clean",
@@ -21,14 +22,121 @@ const FEATURES = [
   "Full inventory history & audit trail",
 ];
 
+function ForgotCredentialsDialog({
+  open,
+  onClose,
+  tab,
+}: {
+  open: boolean;
+  onClose: () => void;
+  tab: Tab;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={v => !v && onClose()}>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <div className="flex items-center gap-3 mb-1">
+            <div className="p-2 rounded-full bg-primary/10 flex-shrink-0">
+              <HelpCircle className="h-4 w-4 text-primary" />
+            </div>
+            <DialogTitle className="text-base">Forgot your credentials?</DialogTitle>
+          </div>
+          <DialogDescription className="text-sm text-left">
+            {tab === "cleaner"
+              ? "Your login details are managed by your administrator."
+              : "Admin credentials can be updated from inside the admin panel."}
+          </DialogDescription>
+        </DialogHeader>
+
+        {tab === "cleaner" && (
+          <div className="space-y-3 pt-1">
+            <div className="rounded-lg border bg-muted/30 p-4 space-y-3">
+              <div className="flex items-start gap-3">
+                <div className="p-1.5 rounded-full bg-blue-100 flex-shrink-0 mt-0.5">
+                  <Mail className="h-3.5 w-3.5 text-blue-600" />
+                </div>
+                <div>
+                  <p className="text-sm font-medium">Contact your administrator</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Ask your admin to reset your password or remind you of your username. They can update your credentials directly from the Admin Panel.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3">
+                <div className="p-1.5 rounded-full bg-emerald-100 flex-shrink-0 mt-0.5">
+                  <UserCheck className="h-3.5 w-3.5 text-emerald-600" />
+                </div>
+                <div>
+                  <p className="text-sm font-medium">New to SupplyTrack?</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    If you haven't been set up yet, ask your admin for a cleaner invite link to create your account.
+                  </p>
+                </div>
+              </div>
+            </div>
+            <Button className="w-full" onClick={onClose}>Got it</Button>
+          </div>
+        )}
+
+        {tab === "admin" && (
+          <div className="space-y-3 pt-1">
+            <div className="rounded-lg border bg-muted/30 p-4 space-y-3">
+              <div className="flex items-start gap-3">
+                <div className="p-1.5 rounded-full bg-primary/10 flex-shrink-0 mt-0.5">
+                  <Lock className="h-3.5 w-3.5 text-primary" />
+                </div>
+                <div>
+                  <p className="text-sm font-medium">Change from inside the panel</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Once signed in, go to the <strong>Profile</strong> tab in the Admin Dashboard to update your username, email, or password at any time.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3">
+                <div className="p-1.5 rounded-full bg-amber-100 flex-shrink-0 mt-0.5">
+                  <HelpCircle className="h-3.5 w-3.5 text-amber-600" />
+                </div>
+                <div>
+                  <p className="text-sm font-medium">Locked out completely?</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Contact your SupplyTrack system administrator or the person who set up your account to restore access.
+                  </p>
+                </div>
+              </div>
+            </div>
+            <Button className="w-full" onClick={onClose}>Got it</Button>
+          </div>
+        )}
+
+        {tab === "manager" && (
+          <div className="space-y-3 pt-1">
+            <div className="rounded-lg border bg-muted/30 p-4">
+              <div className="flex items-start gap-3">
+                <div className="p-1.5 rounded-full bg-blue-100 flex-shrink-0 mt-0.5">
+                  <Mail className="h-3.5 w-3.5 text-blue-600" />
+                </div>
+                <div>
+                  <p className="text-sm font-medium">Request a new invite token</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Manager access uses a one-time invite link. If your link has expired or you've lost it, ask your administrator to send a new invitation to your email.
+                  </p>
+                </div>
+              </div>
+            </div>
+            <Button className="w-full" onClick={onClose}>Got it</Button>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export default function LoginPage() {
   const [, setLocation] = useLocation();
   const { setRole } = useRole();
   const { toast } = useToast();
 
   const [tab, setTab] = useState<Tab>("cleaner");
-  const [cleanerMode, setCleanerMode] = useState<CleanerMode>("registered");
-  const [guestName, setGuestName] = useState("");
   const [cleanerUsername, setCleanerUsername] = useState("");
   const [cleanerPassword, setCleanerPassword] = useState("");
   const [inviteCode, setInviteCode] = useState("");
@@ -36,22 +144,12 @@ export default function LoginPage() {
   const [adminPassword, setAdminPassword] = useState("");
   const [showAdminPw, setShowAdminPw] = useState(false);
   const [showCleanerPw, setShowCleanerPw] = useState(false);
+  const [forgotOpen, setForgotOpen] = useState(false);
 
   const adminLogin = useAdminLogin();
   const cleanerLogin = useCleanerLogin();
 
   const managerAlreadyVerified = localStorage.getItem("manager_verified") === "true";
-
-  const handleGuestLogin = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!guestName.trim()) {
-      toast({ title: "Please enter your name", variant: "destructive" });
-      return;
-    }
-    setRole("cleaner");
-    localStorage.setItem("cleaner_name", guestName.trim());
-    setLocation("/cleaner");
-  };
 
   const handleCleanerLogin = (e: React.FormEvent) => {
     e.preventDefault();
@@ -155,7 +253,7 @@ export default function LoginPage() {
       </div>
 
       {/* Right Form Panel */}
-      <div className="flex-1 flex flex-col justify-center items-center p-6 md:p-12 bg-background">
+      <div className="flex-1 flex flex-col justify-center items-center p-6 md:p-12 bg-background overflow-y-auto py-10">
         {/* Mobile header */}
         <div className="flex md:hidden items-center gap-2 mb-8 text-primary">
           <ClipboardCheck className="h-7 w-7" />
@@ -190,94 +288,60 @@ export default function LoginPage() {
 
           {/* ── Cleaner ── */}
           {tab === "cleaner" && (
-            <div className="space-y-5">
-              {/* Mode toggle */}
-              <div className="flex rounded-lg border p-1 gap-1 text-sm">
-                <button
-                  onClick={() => setCleanerMode("registered")}
-                  className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-md font-medium transition-colors ${cleanerMode === "registered" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
-                >
-                  <User className="h-3.5 w-3.5" />
-                  Sign In
-                </button>
-                <button
-                  onClick={() => setCleanerMode("guest")}
-                  className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-md font-medium transition-colors ${cleanerMode === "guest" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
-                >
-                  <ArrowRight className="h-3.5 w-3.5" />
-                  Continue as Guest
-                </button>
+            <form onSubmit={handleCleanerLogin} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="cleanerUsername">Username</Label>
+                <Input
+                  id="cleanerUsername"
+                  placeholder="your-username"
+                  value={cleanerUsername}
+                  onChange={e => setCleanerUsername(e.target.value)}
+                  className="h-11"
+                  autoComplete="username"
+                  autoFocus
+                />
               </div>
-
-              {cleanerMode === "registered" ? (
-                <form onSubmit={handleCleanerLogin} className="space-y-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="cleanerUsername">Username</Label>
-                    <Input
-                      id="cleanerUsername"
-                      placeholder="your-username"
-                      value={cleanerUsername}
-                      onChange={e => setCleanerUsername(e.target.value)}
-                      className="h-11"
-                      autoComplete="username"
-                      autoFocus
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="cleanerPw">Password</Label>
-                    <div className="relative">
-                      <Input
-                        id="cleanerPw"
-                        type={showCleanerPw ? "text" : "password"}
-                        placeholder="••••••••"
-                        value={cleanerPassword}
-                        onChange={e => setCleanerPassword(e.target.value)}
-                        className="h-11 pr-10"
-                        autoComplete="current-password"
-                      />
-                      <button
-                        type="button"
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                        onClick={() => setShowCleanerPw(v => !v)}
-                        tabIndex={-1}
-                      >
-                        {showCleanerPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                      </button>
-                    </div>
-                  </div>
-                  <Button type="submit" className="w-full h-11 text-base font-medium" disabled={cleanerLogin.isPending}>
-                    {cleanerLogin.isPending
-                      ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Signing in...</>
-                      : <><ArrowRight className="mr-2 h-4 w-4" />Sign In</>
-                    }
-                  </Button>
-                  <p className="text-center text-xs text-muted-foreground">
-                    Don't have an account? Ask your admin for a cleaner invite.
-                  </p>
-                </form>
-              ) : (
-                <form onSubmit={handleGuestLogin} className="space-y-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="guestName">Your Name</Label>
-                    <Input
-                      id="guestName"
-                      placeholder="e.g. Maria Garcia"
-                      value={guestName}
-                      onChange={e => setGuestName(e.target.value)}
-                      className="h-11"
-                      autoFocus
-                    />
-                    <p className="text-xs text-muted-foreground">
-                      Your name will appear on all inventory submissions.
-                    </p>
-                  </div>
-                  <Button type="submit" className="w-full h-11 text-base font-medium">
-                    Start Inventory Check
-                    <ArrowRight className="ml-2 h-4 w-4" />
-                  </Button>
-                </form>
-              )}
-            </div>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="cleanerPw">Password</Label>
+                  <button
+                    type="button"
+                    onClick={() => setForgotOpen(true)}
+                    className="text-xs text-primary hover:underline"
+                  >
+                    Forgot credentials?
+                  </button>
+                </div>
+                <div className="relative">
+                  <Input
+                    id="cleanerPw"
+                    type={showCleanerPw ? "text" : "password"}
+                    placeholder="••••••••"
+                    value={cleanerPassword}
+                    onChange={e => setCleanerPassword(e.target.value)}
+                    className="h-11 pr-10"
+                    autoComplete="current-password"
+                  />
+                  <button
+                    type="button"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                    onClick={() => setShowCleanerPw(v => !v)}
+                    tabIndex={-1}
+                  >
+                    {showCleanerPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+              <Button type="submit" className="w-full h-11 text-base font-medium" disabled={cleanerLogin.isPending}>
+                {cleanerLogin.isPending
+                  ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Signing in...</>
+                  : <><ArrowRight className="mr-2 h-4 w-4" />Sign In</>
+                }
+              </Button>
+              <p className="text-center text-xs text-muted-foreground">
+                Don't have an account? Ask your admin for a cleaner invite.
+              </p>
+            </form>
           )}
 
           {/* ── Manager ── */}
@@ -311,18 +375,27 @@ export default function LoginPage() {
                 {managerAlreadyVerified ? "Access Manager Dashboard" : "Verify & Continue"}
                 <ArrowRight className="ml-2 h-4 w-4" />
               </Button>
-              {managerAlreadyVerified && (
+              <div className="flex items-center justify-between">
+                {managerAlreadyVerified && (
+                  <button
+                    type="button"
+                    className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+                    onClick={() => {
+                      localStorage.removeItem("manager_verified");
+                      window.location.reload();
+                    }}
+                  >
+                    Use a different invite token
+                  </button>
+                )}
                 <button
                   type="button"
-                  className="w-full text-xs text-muted-foreground hover:text-foreground text-center transition-colors"
-                  onClick={() => {
-                    localStorage.removeItem("manager_verified");
-                    window.location.reload();
-                  }}
+                  onClick={() => setForgotOpen(true)}
+                  className="text-xs text-primary hover:underline ml-auto"
                 >
-                  Use a different invite token
+                  Need help with access?
                 </button>
-              )}
+              </div>
             </form>
           )}
 
@@ -342,7 +415,16 @@ export default function LoginPage() {
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="adminPassword">Password</Label>
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="adminPassword">Password</Label>
+                  <button
+                    type="button"
+                    onClick={() => setForgotOpen(true)}
+                    className="text-xs text-primary hover:underline"
+                  >
+                    Forgot credentials?
+                  </button>
+                </div>
                 <div className="relative">
                   <Input
                     id="adminPassword"
@@ -378,6 +460,13 @@ export default function LoginPage() {
           </p>
         </div>
       </div>
+
+      {/* Forgot credentials dialog */}
+      <ForgotCredentialsDialog
+        open={forgotOpen}
+        onClose={() => setForgotOpen(false)}
+        tab={tab}
+      />
     </div>
   );
 }
