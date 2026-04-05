@@ -1,6 +1,6 @@
 import React from "react";
 import { Link, useLocation } from "wouter";
-import { Home, Store, Bell, ClipboardCheck, LogOut } from "lucide-react";
+import { Home, Store, Bell, ClipboardCheck, LogOut, Shield, ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useRole } from "@/hooks/use-role";
 import { useListNotifications } from "@workspace/api-client-react";
@@ -9,7 +9,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const [location, setLocation] = useLocation();
   const { role, setRole } = useRole();
   const isManager = role === "manager";
-  
+  const isAdminPreview = sessionStorage.getItem("admin_preview") === "true";
+  const adminPreviewRole = sessionStorage.getItem("admin_preview_role") ?? "cleaner";
+
   const { data: notifications } = useListNotifications({ unreadOnly: true }, { query: { enabled: !!role } });
   const unreadCount = notifications?.length || 0;
 
@@ -18,16 +20,42 @@ export function Layout({ children }: { children: React.ReactNode }) {
     setLocation("/");
   };
 
+  const handleReturnToAdmin = () => {
+    sessionStorage.removeItem("admin_preview");
+    sessionStorage.removeItem("admin_preview_role");
+    setLocation("/admin");
+  };
+
   return (
     <div className="flex min-h-screen w-full flex-col bg-background">
-      <header className="sticky top-0 z-30 flex h-16 items-center gap-4 border-b bg-background px-4 md:px-6">
+      {isAdminPreview && (
+        <div className="sticky top-0 z-50 flex items-center justify-between gap-3 bg-amber-500 px-4 py-2 text-sm font-medium text-amber-950">
+          <div className="flex items-center gap-2">
+            <Shield className="h-4 w-4 flex-shrink-0" />
+            <span>
+              Admin Preview — viewing as <strong className="capitalize">{adminPreviewRole}</strong>. Changes here affect real data.
+            </span>
+          </div>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={handleReturnToAdmin}
+            className="flex-shrink-0 h-7 gap-1.5 border-amber-700 bg-amber-400 hover:bg-amber-300 text-amber-950 text-xs"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Back to Admin
+          </Button>
+        </div>
+      )}
+
+      <header className="sticky top-0 z-30 flex h-16 items-center gap-4 border-b bg-background px-4 md:px-6" style={{ top: isAdminPreview ? "36px" : undefined }}>
         <nav className="flex flex-col gap-6 text-lg font-medium md:flex md:flex-row md:items-center md:gap-5 md:text-sm lg:gap-6">
-          <Link href={isManager ? "/manager" : "/cleaner"} className="flex items-center gap-2 text-lg font-semibold md:text-base text-primary">
+          <Link href={isManager || (isAdminPreview && adminPreviewRole === "manager") ? "/manager" : "/cleaner"} className="flex items-center gap-2 text-lg font-semibold md:text-base text-primary">
             <ClipboardCheck className="h-6 w-6" />
             <span className="sr-only md:not-sr-only text-foreground">SupplyTrack</span>
           </Link>
-          
-          {isManager ? (
+
+          {(isManager || (isAdminPreview && adminPreviewRole === "manager")) ? (
             <>
               <Link href="/manager" className={`transition-colors hover:text-foreground ${location === '/manager' ? 'text-foreground font-semibold' : 'text-muted-foreground'}`}>
                 Dashboard
@@ -61,10 +89,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 </span>
               )}
             </Button>
-            <Button variant="outline" size="sm" onClick={handleSignOut} className="hidden md:flex">
-              <LogOut className="mr-2 h-4 w-4" />
-              Sign Out
-            </Button>
+            {!isAdminPreview && (
+              <Button variant="outline" size="sm" onClick={handleSignOut} className="hidden md:flex">
+                <LogOut className="mr-2 h-4 w-4" />
+                Sign Out
+              </Button>
+            )}
           </div>
         </div>
       </header>

@@ -28,10 +28,14 @@ const queryClient = new QueryClient({
   },
 });
 
+function isAdminPreview() {
+  return sessionStorage.getItem("admin_preview") === "true";
+}
+
 function CleanerGuard({ children }: { children: React.ReactNode }) {
   const { role } = useRole();
   const [, setLocation] = useLocation();
-  if (role !== "cleaner") {
+  if (role !== "cleaner" && !isAdminPreview()) {
     setLocation("/");
     return null;
   }
@@ -41,7 +45,7 @@ function CleanerGuard({ children }: { children: React.ReactNode }) {
 function ManagerGuard({ children }: { children: React.ReactNode }) {
   const { role } = useRole();
   const [, setLocation] = useLocation();
-  if (role !== "manager" || localStorage.getItem("manager_verified") !== "true") {
+  if (!isAdminPreview() && (role !== "manager" || localStorage.getItem("manager_verified") !== "true")) {
     setLocation("/");
     return null;
   }

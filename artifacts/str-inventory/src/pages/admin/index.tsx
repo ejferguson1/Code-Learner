@@ -44,7 +44,7 @@ import {
   ClipboardCheck, LogOut, Loader2, Mail, Plus, Trash2, Copy, Shield, User, Lock,
   BarChart3, Users, AlertTriangle, CheckCircle2, Clock, Package, ChevronDown, ChevronUp,
   Home, Key, ArrowLeft, Pencil, Building2, Search, Tag, DollarSign, Boxes, X, UserCheck,
-  ClipboardList,
+  ClipboardList, Eye,
 } from "lucide-react";
 import { format, formatDistanceToNow } from "date-fns";
 
@@ -1287,6 +1287,14 @@ function TeamTab({ enabled }: { enabled: boolean }) {
   );
 }
 
+function previewAs(role: "cleaner" | "manager", setLocation: (path: string) => void) {
+  sessionStorage.setItem("admin_preview", "true");
+  sessionStorage.setItem("admin_preview_role", role);
+  sessionStorage.setItem("supplytrack_role", role);
+  if (role === "manager") localStorage.setItem("manager_verified", "true");
+  setLocation(role === "manager" ? "/manager" : "/cleaner");
+}
+
 export default function AdminDashboard() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
@@ -1368,6 +1376,26 @@ export default function AdminDashboard() {
           <span className="text-sm text-muted-foreground hidden md:block">
             {me.user?.username}
           </span>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => previewAs("cleaner", setLocation)}
+            className="gap-1.5 hidden sm:flex border-blue-200 text-blue-700 hover:bg-blue-50"
+            title="Preview the app as a cleaner"
+          >
+            <Eye className="h-4 w-4" />
+            <span className="hidden md:inline">View as Cleaner</span>
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => previewAs("manager", setLocation)}
+            className="gap-1.5 hidden sm:flex border-violet-200 text-violet-700 hover:bg-violet-50"
+            title="Preview the app as a property manager"
+          >
+            <Eye className="h-4 w-4" />
+            <span className="hidden md:inline">View as Manager</span>
+          </Button>
           <Button variant="ghost" size="sm" onClick={() => setLocation("/")} className="gap-1.5">
             <ArrowLeft className="h-4 w-4" />
             <span className="hidden sm:inline">Back to App</span>
