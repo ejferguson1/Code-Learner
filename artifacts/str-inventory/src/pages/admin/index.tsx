@@ -38,7 +38,7 @@ import { Progress } from "@/components/ui/progress";
 import { useToast } from "@/hooks/use-toast";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
@@ -623,15 +623,15 @@ function PropertiesTab({ enabled, managerInvitations }: { enabled: boolean; mana
         </CardContent>
       </Card>
 
-      <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
-        <SheetContent className="sm:max-w-md overflow-y-auto">
-          <SheetHeader>
-            <SheetTitle>{editTarget ? "Edit Property" : "Add Property"}</SheetTitle>
-            <SheetDescription>
+      <Dialog open={sheetOpen} onOpenChange={setSheetOpen}>
+        <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{editTarget ? "Edit Property" : "Add Property"}</DialogTitle>
+            <DialogDescription>
               {editTarget ? "Update property details or reassign the manager." : "Create a new property. A manager can be assigned now or later."}
-            </SheetDescription>
-          </SheetHeader>
-          <div className="space-y-5 py-6">
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-5 py-2">
             <div className="space-y-2">
               <Label htmlFor="prop-name">Property Name <span className="text-red-500">*</span></Label>
               <Input
@@ -714,7 +714,7 @@ function PropertiesTab({ enabled, managerInvitations }: { enabled: boolean; mana
               )}
             </div>
           </div>
-          <SheetFooter>
+          <DialogFooter>
             <Button variant="outline" onClick={() => setSheetOpen(false)}>Cancel</Button>
             <Button
               onClick={handleSave}
@@ -724,9 +724,9 @@ function PropertiesTab({ enabled, managerInvitations }: { enabled: boolean; mana
               {(createProperty.isPending || updateProperty.isPending) && <Loader2 className="h-4 w-4 animate-spin" />}
               {editTarget ? "Save Changes" : "Add Property"}
             </Button>
-          </SheetFooter>
-        </SheetContent>
-      </Sheet>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <AlertDialog open={!!deleteTarget} onOpenChange={open => !open && setDeleteTarget(null)}>
         <AlertDialogContent>
@@ -1082,15 +1082,15 @@ function ProductsTab({ enabled }: { enabled: boolean }) {
         </CardContent>
       </Card>
 
-      <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
-        <SheetContent className="sm:max-w-md overflow-y-auto">
-          <SheetHeader>
-            <SheetTitle>{editTarget ? "Edit Product" : "Add Product"}</SheetTitle>
-            <SheetDescription>
+      <Dialog open={sheetOpen} onOpenChange={setSheetOpen}>
+        <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{editTarget ? "Edit Product" : "Add Product"}</DialogTitle>
+            <DialogDescription>
               {editTarget ? "Update product details, pricing, or availability." : "Add a new product or amenity to your catalog."}
-            </SheetDescription>
-          </SheetHeader>
-          <div className="space-y-5 py-6">
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-5 py-2">
             <div className="space-y-2">
               <Label htmlFor="prod-name">Product Name <span className="text-red-500">*</span></Label>
               <Input
@@ -1165,7 +1165,7 @@ function ProductsTab({ enabled }: { enabled: boolean }) {
               />
             </div>
           </div>
-          <SheetFooter>
+          <DialogFooter>
             <Button variant="outline" onClick={() => setSheetOpen(false)}>Cancel</Button>
             <Button
               onClick={handleSave}
@@ -1175,9 +1175,9 @@ function ProductsTab({ enabled }: { enabled: boolean }) {
               {(createProduct.isPending || updateProduct.isPending) && <Loader2 className="h-4 w-4 animate-spin" />}
               {editTarget ? "Save Changes" : "Add to Catalog"}
             </Button>
-          </SheetFooter>
-        </SheetContent>
-      </Sheet>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <AlertDialog open={!!deleteTarget} onOpenChange={open => !open && setDeleteTarget(null)}>
         <AlertDialogContent>
