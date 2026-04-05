@@ -261,13 +261,13 @@ export default function Notifications() {
 
   return (
     <div className="space-y-6 max-w-3xl mx-auto w-full">
-      <div className="flex items-center gap-4">
-        <Link href={role === "manager" ? "/manager" : "/"}>
-          <Button variant="outline" size="icon"><ArrowLeft className="h-4 w-4" /></Button>
+      <div className="flex items-center gap-3">
+        <Link href={role === "manager" ? "/manager" : "/"} className="hidden md:inline-flex">
+          <Button variant="outline" size="icon" className="flex-shrink-0"><ArrowLeft className="h-4 w-4" /></Button>
         </Link>
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Notifications</h1>
-          <p className="text-muted-foreground">Alerts and updates for your properties.</p>
+          <h1 className="text-2xl font-bold tracking-tight">Notifications</h1>
+          <p className="text-sm text-muted-foreground">Alerts and updates for your properties.</p>
         </div>
       </div>
 

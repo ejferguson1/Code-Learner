@@ -81,41 +81,41 @@ export default function ManagerDashboard() {
         </Card>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-7">
-        <Card className="col-span-4">
-          <CardHeader className="flex flex-row items-center justify-between">
-            <div>
-              <CardTitle>Action Required</CardTitle>
-              <p className="text-sm text-muted-foreground mt-1">Properties with items below threshold</p>
-            </div>
+      <div className="grid gap-4 lg:grid-cols-7">
+        <Card className="lg:col-span-4">
+          <CardHeader>
+            <CardTitle>Action Required</CardTitle>
+            <p className="text-sm text-muted-foreground">Properties with items below threshold</p>
           </CardHeader>
           <CardContent>
             {lowStockAlerts && lowStockAlerts.length > 0 ? (
-              <div className="space-y-4">
-                {lowStockAlerts.map((alert, i) => (
-                  <div key={`${alert.propertyId}-${alert.amenityId}`} className="flex items-center justify-between p-4 border rounded-lg bg-card">
-                    <div className="space-y-1">
-                      <p className="font-medium">{alert.propertyName}</p>
-                      <div className="flex items-center text-sm">
-                        <span className="text-destructive font-semibold mr-2">{alert.amenityName}</span>
-                        <span className="text-muted-foreground">
-                          {alert.currentQuantity} left (Min: {alert.threshold})
+              <div className="space-y-3">
+                {lowStockAlerts.map((alert) => (
+                  <div key={`${alert.propertyId}-${alert.amenityId}`} className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-3 border rounded-lg bg-card">
+                    <div className="space-y-0.5 min-w-0">
+                      <p className="font-medium text-sm truncate">{alert.propertyName}</p>
+                      <div className="flex items-center gap-2 text-sm flex-wrap">
+                        <span className="text-destructive font-semibold">{alert.amenityName}</span>
+                        <span className="text-muted-foreground text-xs">
+                          {alert.currentQuantity} left · Min: {alert.threshold}
                         </span>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-shrink-0">
                       {alert.marketplaceItemId ? (
                         <Link href={`/marketplace?amenity=${alert.amenityId}&property=${alert.propertyId}`}>
-                          <Button size="sm" className="bg-primary hover:bg-primary/90">
-                            <ShoppingCart className="mr-2 h-4 w-4" />
+                          <Button size="sm" className="bg-primary hover:bg-primary/90 h-8 text-xs gap-1.5">
+                            <ShoppingCart className="h-3.5 w-3.5" />
                             Order
                           </Button>
                         </Link>
                       ) : (
-                        <Button size="sm" variant="outline" disabled>Unavailable</Button>
+                        <Button size="sm" variant="outline" disabled className="h-8 text-xs">Unavailable</Button>
                       )}
                       <Link href={`/manager/properties/${alert.propertyId}`}>
-                        <Button size="sm" variant="ghost">Details <ArrowRight className="ml-2 h-4 w-4" /></Button>
+                        <Button size="sm" variant="ghost" className="h-8 text-xs gap-1">
+                          Details <ArrowRight className="h-3.5 w-3.5" />
+                        </Button>
                       </Link>
                     </div>
                   </div>
@@ -126,40 +126,40 @@ export default function ManagerDashboard() {
                 <div className="h-12 w-12 rounded-full bg-muted flex items-center justify-center mb-4">
                   <ClipboardList className="h-6 w-6" />
                 </div>
-                <p>All properties are fully stocked.</p>
+                <p className="text-sm">All properties are fully stocked.</p>
               </div>
             )}
           </CardContent>
         </Card>
         
-        <Card className="col-span-3">
+        <Card className="lg:col-span-3">
           <CardHeader>
             <CardTitle>Quick Links</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2">
             <Link href="/manager/properties" className="flex items-center p-3 border rounded-md hover:bg-muted/50 transition-colors">
-              <Building className="h-5 w-5 mr-3 text-primary" />
-              <div className="flex-1">
-                <p className="font-medium">Manage Properties</p>
+              <Building className="h-5 w-5 mr-3 text-primary flex-shrink-0" />
+              <div className="flex-1 min-w-0">
+                <p className="font-medium text-sm">Manage Properties</p>
                 <p className="text-xs text-muted-foreground">Add or edit units</p>
               </div>
-              <ArrowRight className="h-4 w-4 text-muted-foreground" />
+              <ArrowRight className="h-4 w-4 text-muted-foreground flex-shrink-0" />
             </Link>
             <Link href="/manager/inventory" className="flex items-center p-3 border rounded-md hover:bg-muted/50 transition-colors">
-              <ClipboardList className="h-5 w-5 mr-3 text-primary" />
-              <div className="flex-1">
-                <p className="font-medium">Inventory Logs</p>
+              <ClipboardList className="h-5 w-5 mr-3 text-primary flex-shrink-0" />
+              <div className="flex-1 min-w-0">
+                <p className="font-medium text-sm">Inventory Logs</p>
                 <p className="text-xs text-muted-foreground">View cleaner submissions</p>
               </div>
-              <ArrowRight className="h-4 w-4 text-muted-foreground" />
+              <ArrowRight className="h-4 w-4 text-muted-foreground flex-shrink-0" />
             </Link>
             <Link href="/manager/orders" className="flex items-center p-3 border rounded-md hover:bg-muted/50 transition-colors">
-              <Package className="h-5 w-5 mr-3 text-primary" />
-              <div className="flex-1">
-                <p className="font-medium">Orders</p>
+              <Package className="h-5 w-5 mr-3 text-primary flex-shrink-0" />
+              <div className="flex-1 min-w-0">
+                <p className="font-medium text-sm">Orders</p>
                 <p className="text-xs text-muted-foreground">Track supply deliveries</p>
               </div>
-              <ArrowRight className="h-4 w-4 text-muted-foreground" />
+              <ArrowRight className="h-4 w-4 text-muted-foreground flex-shrink-0" />
             </Link>
           </CardContent>
         </Card>
