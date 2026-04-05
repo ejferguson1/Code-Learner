@@ -13,4 +13,5 @@ export const InvoiceStatus = {
   sent: "sent",
   approved: "approved",
   paid: "paid",
+  rejected: "rejected",
 } as const;

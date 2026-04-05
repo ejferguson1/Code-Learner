@@ -15,4 +15,5 @@ export const UpdateInvoiceBodyStatus = {
   sent: "sent",
   approved: "approved",
   paid: "paid",
+  rejected: "rejected",
 } as const;

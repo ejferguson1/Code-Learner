@@ -633,7 +633,7 @@ export const GetAdminInvoicesResponseItem = zod.object({
   propertyId: zod.number(),
   propertyName: zod.string(),
   managerEmail: zod.string().nullish(),
-  status: zod.enum(["draft", "sent", "approved", "paid"]),
+  status: zod.enum(["draft", "sent", "approved", "paid", "rejected"]),
   notes: zod.string().nullish(),
   dueDate: zod.coerce.date().nullish(),
   createdAt: zod.coerce.date(),
@@ -672,7 +672,7 @@ export const GetAdminInvoicesIdResponse = zod.object({
   propertyId: zod.number(),
   propertyName: zod.string(),
   managerEmail: zod.string().nullish(),
-  status: zod.enum(["draft", "sent", "approved", "paid"]),
+  status: zod.enum(["draft", "sent", "approved", "paid", "rejected"]),
   notes: zod.string().nullish(),
   dueDate: zod.coerce.date().nullish(),
   createdAt: zod.coerce.date(),
@@ -698,7 +698,7 @@ export const PatchAdminInvoicesIdParams = zod.object({
 });
 
 export const PatchAdminInvoicesIdBody = zod.object({
-  status: zod.enum(["draft", "sent", "approved", "paid"]).nullish(),
+  status: zod.enum(["draft", "sent", "approved", "paid", "rejected"]).nullish(),
   notes: zod.string().nullish(),
   dueDate: zod.string().nullish(),
 });
@@ -708,7 +708,7 @@ export const PatchAdminInvoicesIdResponse = zod.object({
   propertyId: zod.number(),
   propertyName: zod.string(),
   managerEmail: zod.string().nullish(),
-  status: zod.enum(["draft", "sent", "approved", "paid"]),
+  status: zod.enum(["draft", "sent", "approved", "paid", "rejected"]),
   notes: zod.string().nullish(),
   dueDate: zod.coerce.date().nullish(),
   createdAt: zod.coerce.date(),
@@ -734,7 +734,7 @@ export const DeleteAdminInvoicesIdParams = zod.object({
 });
 
 /**
- * @summary Create invoice and send low-stock notification to manager
+ * @summary Create draft invoice and send low-stock notification offering manager the option to restock
  */
 export const PostAdminSendRestockBody = zod.object({
   propertyId: zod.number(),
@@ -762,7 +762,7 @@ export const GetManagerInvoicesResponseItem = zod.object({
   propertyId: zod.number(),
   propertyName: zod.string(),
   managerEmail: zod.string().nullish(),
-  status: zod.enum(["draft", "sent", "approved", "paid"]),
+  status: zod.enum(["draft", "sent", "approved", "paid", "rejected"]),
   notes: zod.string().nullish(),
   dueDate: zod.coerce.date().nullish(),
   createdAt: zod.coerce.date(),
@@ -784,7 +784,7 @@ export const GetManagerInvoicesResponse = zod.array(
 );
 
 /**
- * @summary Manager approves a restock invoice
+ * @summary Manager accepts the restock offer
  */
 export const PostManagerInvoicesIdApproveParams = zod.object({
   id: zod.coerce.number(),
@@ -795,7 +795,37 @@ export const PostManagerInvoicesIdApproveResponse = zod.object({
   propertyId: zod.number(),
   propertyName: zod.string(),
   managerEmail: zod.string().nullish(),
-  status: zod.enum(["draft", "sent", "approved", "paid"]),
+  status: zod.enum(["draft", "sent", "approved", "paid", "rejected"]),
+  notes: zod.string().nullish(),
+  dueDate: zod.coerce.date().nullish(),
+  createdAt: zod.coerce.date(),
+  subtotal: zod.number(),
+  items: zod.array(
+    zod.object({
+      id: zod.number(),
+      amenityName: zod.string(),
+      marketplaceItemId: zod.number().nullish(),
+      productName: zod.string(),
+      qty: zod.number(),
+      unitPrice: zod.number(),
+      total: zod.number(),
+    }),
+  ),
+});
+
+/**
+ * @summary Manager declines the restock offer
+ */
+export const PostManagerInvoicesIdDeclineParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const PostManagerInvoicesIdDeclineResponse = zod.object({
+  id: zod.number(),
+  propertyId: zod.number(),
+  propertyName: zod.string(),
+  managerEmail: zod.string().nullish(),
+  status: zod.enum(["draft", "sent", "approved", "paid", "rejected"]),
   notes: zod.string().nullish(),
   dueDate: zod.coerce.date().nullish(),
   createdAt: zod.coerce.date(),

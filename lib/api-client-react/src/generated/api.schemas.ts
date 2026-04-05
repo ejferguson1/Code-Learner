@@ -359,6 +359,7 @@ export const InvoiceStatus = {
   sent: "sent",
   approved: "approved",
   paid: "paid",
+  rejected: "rejected",
 } as const;
 
 export interface Invoice {
@@ -382,6 +383,7 @@ export const InvoiceSummaryStatus = {
   sent: "sent",
   approved: "approved",
   paid: "paid",
+  rejected: "rejected",
 } as const;
 
 export interface InvoiceSummary {
@@ -421,6 +423,7 @@ export const UpdateInvoiceBodyStatus = {
   sent: "sent",
   approved: "approved",
   paid: "paid",
+  rejected: "rejected",
 } as const;
 
 export interface UpdateInvoiceBody {

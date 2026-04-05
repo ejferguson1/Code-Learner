@@ -211,13 +211,13 @@ router.post("/admin/send-restock", async (req, res): Promise<void> => {
   const [prop] = await db.select().from(propertiesTable).where(eq(propertiesTable.id, propertyId));
   if (!prop) { res.status(404).json({ error: "Property not found" }); return; }
 
-  // Create invoice with status "sent"
+  // Create invoice as a draft — becomes active only if manager accepts
   const [invoice] = await db
     .insert(invoicesTable)
     .values({
       propertyId,
       managerEmail: prop.managerEmail,
-      status: "sent",
+      status: "draft",
       notes,
       dueDate: dueDate ? new Date(dueDate) : null,
     })
@@ -233,13 +233,13 @@ router.post("/admin/send-restock", async (req, res): Promise<void> => {
     }))
   );
 
-  const itemSummary = items.map(i => `${i.amenityName} (x${i.qty})`).join(", ");
+  const itemList = items.map(i => `• ${i.amenityName} (qty: ${i.qty})`).join("\n");
   const subtotal = items.reduce((s, i) => s + i.qty * i.unitPrice, 0);
 
-  // Create notification linked to invoice
+  // Notify manager — they can accept or decline the restock offer
   await db.insert(notificationsTable).values({
     type: "restock_request",
-    message: `Low stock alert for ${prop.name}: ${itemSummary}. Total: $${subtotal.toFixed(2)}. Approve to confirm restocking.`,
+    message: `The following items are running low at ${prop.name}:\n${itemList}\n\nWould you like us to restock these for you? Estimated cost: $${subtotal.toFixed(2)}.`,
     propertyId,
     invoiceId: invoice.id,
   });
@@ -271,6 +271,29 @@ router.post("/manager/invoices/:id/approve", async (req, res): Promise<void> => 
   const [invoice] = await db
     .update(invoicesTable)
     .set({ status: "approved" })
+    .where(eq(invoicesTable.id, id))
+    .returning();
+
+  if (!invoice) { res.status(404).json({ error: "Invoice not found" }); return; }
+
+  // Mark the linked notification as read
+  await db
+    .update(notificationsTable)
+    .set({ read: true })
+    .where(eq(notificationsTable.invoiceId, id));
+
+  const [prop] = await db.select().from(propertiesTable).where(eq(propertiesTable.id, invoice.propertyId));
+  res.json(await buildInvoiceResponse(invoice, prop?.name ?? ""));
+});
+
+// POST /api/manager/invoices/:id/decline
+router.post("/manager/invoices/:id/decline", async (req, res): Promise<void> => {
+  const id = parseInt(req.params.id);
+  if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
+
+  const [invoice] = await db
+    .update(invoicesTable)
+    .set({ status: "rejected" })
     .where(eq(invoicesTable.id, id))
     .returning();
 

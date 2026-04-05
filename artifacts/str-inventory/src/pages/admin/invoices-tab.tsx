@@ -25,10 +25,11 @@ type InvoiceStatus = "draft" | "sent" | "approved" | "paid";
 
 function statusConfig(status: string) {
   switch (status) {
-    case "draft": return { label: "Draft", color: "bg-gray-100 text-gray-700 border-gray-200" };
+    case "draft": return { label: "Awaiting Response", color: "bg-amber-50 text-amber-700 border-amber-200" };
     case "sent": return { label: "Sent", color: "bg-blue-100 text-blue-700 border-blue-200" };
-    case "approved": return { label: "Approved", color: "bg-amber-100 text-amber-700 border-amber-200" };
-    case "paid": return { label: "Paid", color: "bg-emerald-100 text-emerald-700 border-emerald-200" };
+    case "approved": return { label: "Accepted", color: "bg-emerald-100 text-emerald-700 border-emerald-200" };
+    case "paid": return { label: "Paid", color: "bg-blue-100 text-blue-800 border-blue-300" };
+    case "rejected": return { label: "Declined", color: "bg-gray-100 text-gray-500 border-gray-200" };
     default: return { label: status, color: "bg-gray-100 text-gray-700 border-gray-200" };
   }
 }
@@ -114,7 +115,7 @@ function InvoiceDetailDialog({ invoiceId, open, onOpenChange }: { invoiceId: num
   );
 }
 
-const STATUS_FILTERS = ["all", "draft", "sent", "approved", "paid"] as const;
+const STATUS_FILTERS = ["all", "draft", "sent", "approved", "paid", "rejected"] as const;
 
 export function InvoicesTab({ enabled }: { enabled: boolean }) {
   const { toast } = useToast();
@@ -207,7 +208,7 @@ export function InvoicesTab({ enabled }: { enabled: boolean }) {
             <div>
               <CardTitle>Invoices</CardTitle>
               <CardDescription>
-                Manage restock invoices. Send restock notifications from the Inventory tab to create new invoices.
+                Track restock offers sent to property managers. Offers start as "Awaiting Response" — managers can accept or decline. Mark accepted invoices as paid once fulfilled.
               </CardDescription>
             </div>
           </div>
@@ -285,7 +286,7 @@ export function InvoicesTab({ enabled }: { enabled: boolean }) {
                           <FileText className="h-3.5 w-3.5" />
                           View
                         </Button>
-                        {(inv.status === "sent" || inv.status === "approved") && (
+                        {(inv.status === "sent" || inv.status === "approved") && inv.status !== "rejected" && (
                           <Button
                             variant="ghost"
                             size="sm"

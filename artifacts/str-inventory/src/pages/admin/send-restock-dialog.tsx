@@ -237,7 +237,7 @@ export function SendRestockDialog({ property, open, onOpenChange }: SendRestockD
           <div className="flex items-start gap-2 rounded-lg bg-blue-50 border border-blue-100 px-3 py-2.5 text-xs text-blue-700">
             <AlertTriangle className="h-3.5 w-3.5 flex-shrink-0 mt-0.5" />
             <span>
-              This will create an invoice and send a notification to the property manager. They'll be able to approve the restock order, which will be automatically charged to their account.
+              This will notify the property manager of the items that are running low and offer them the option to have you restock. They can accept or decline — no charge occurs until they accept.
             </span>
           </div>
         </div>
@@ -250,7 +250,7 @@ export function SendRestockDialog({ property, open, onOpenChange }: SendRestockD
             className="gap-2"
           >
             {sendRestock.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-            Send Notification & Create Invoice
+            Notify Manager
           </Button>
         </DialogFooter>
       </DialogContent>

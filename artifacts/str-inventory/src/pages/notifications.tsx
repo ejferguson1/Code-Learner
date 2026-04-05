@@ -2,38 +2,37 @@ import {
   useListNotifications, 
   useMarkNotificationRead,
   usePostManagerInvoicesIdApprove,
+  usePostManagerInvoicesIdDecline,
   useGetManagerInvoices,
   getListNotificationsQueryKey,
   getGetDashboardSummaryQueryKey,
   getGetManagerInvoicesQueryKey,
 } from "@workspace/api-client-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Bell, Package, AlertTriangle, CheckCircle2, Clock, ArrowLeft, Send, Receipt, Loader2, DollarSign } from "lucide-react";
-import { formatDistanceToNow, format } from "date-fns";
+import {
+  Bell, Package, AlertTriangle, CheckCircle2, Clock, ArrowLeft,
+  Send, Receipt, Loader2, DollarSign, X, ShoppingCart,
+} from "lucide-react";
+import { formatDistanceToNow } from "date-fns";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { Link } from "wouter";
 import { useRole } from "@/hooks/use-role";
-import { useState } from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 function RestockInvoiceCard({
   notif,
   onMarkRead,
-  markReadPending,
 }: {
   notif: any;
   onMarkRead: (id: number) => void;
-  markReadPending: boolean;
 }) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const [detailOpen, setDetailOpen] = useState(false);
   const approveInvoice = usePostManagerInvoicesIdApprove();
+  const declineInvoice = usePostManagerInvoicesIdDecline();
 
   const { data: invoices } = useGetManagerInvoices(
     { propertyId: notif.propertyId },
@@ -41,156 +40,181 @@ function RestockInvoiceCard({
   );
 
   const invoice = invoices?.find((i: any) => i.id === notif.invoiceId);
+  const isPending = approveInvoice.isPending || declineInvoice.isPending;
+  const isDraft = invoice?.status === "draft";
+  const isApproved = invoice?.status === "approved" || invoice?.status === "paid";
+  const isRejected = invoice?.status === "rejected";
 
-  const handleApprove = () => {
+  const invalidate = () => {
+    queryClient.invalidateQueries({ queryKey: getListNotificationsQueryKey() });
+    queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
+    queryClient.invalidateQueries({ queryKey: getGetManagerInvoicesQueryKey({ propertyId: notif.propertyId }) });
+  };
+
+  const handleAccept = () => {
     if (!notif.invoiceId) return;
     approveInvoice.mutate({ id: notif.invoiceId }, {
       onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: getListNotificationsQueryKey() });
-        queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
-        queryClient.invalidateQueries({ queryKey: getGetManagerInvoicesQueryKey({ propertyId: notif.propertyId }) });
-        toast({ title: "Restock approved!", description: "The admin has been notified and the order is being processed." });
-        setDetailOpen(false);
+        invalidate();
+        toast({
+          title: "Restock accepted!",
+          description: "We'll get that restocked for you. You'll receive a follow-up once it's done.",
+        });
       },
-      onError: () => toast({ title: "Failed to approve restock", variant: "destructive" }),
+      onError: () => toast({ title: "Failed to accept restock", variant: "destructive" }),
+    });
+  };
+
+  const handleDecline = () => {
+    if (!notif.invoiceId) return;
+    declineInvoice.mutate({ id: notif.invoiceId }, {
+      onSuccess: () => {
+        invalidate();
+        toast({ title: "Declined", description: "Got it — you'll handle this one yourself." });
+      },
+      onError: () => toast({ title: "Failed to decline", variant: "destructive" }),
     });
   };
 
   return (
-    <>
-      <Card className={`transition-colors ${notif.read ? 'opacity-70 bg-muted/20' : 'border-amber-300 shadow-sm bg-amber-50/30'}`}>
-        <CardContent className="p-4">
-          <div className="flex items-start gap-4">
-            <div className={`mt-1 p-2 rounded-full flex-shrink-0 ${notif.read ? 'bg-muted' : 'bg-amber-100'}`}>
-              <Send className={`h-5 w-5 ${notif.read ? 'text-muted-foreground' : 'text-amber-600'}`} />
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="flex justify-between items-start gap-2">
-                <div>
-                  <p className={`font-semibold ${notif.read ? 'text-muted-foreground' : 'text-foreground'}`}>
-                    Restock Request — {notif.propertyName}
-                  </p>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    {formatDistanceToNow(new Date(notif.createdAt), { addSuffix: true })}
-                  </p>
-                </div>
-                {notif.invoiceId && invoice && (
-                  <Badge variant="outline" className="text-xs shrink-0">
-                    ${invoice.subtotal.toFixed(2)}
+    <Card
+      className={`transition-colors ${
+        notif.read || isRejected
+          ? "opacity-70 bg-muted/20"
+          : isApproved
+          ? "border-emerald-200 bg-emerald-50/20"
+          : "border-amber-300 shadow-sm bg-amber-50/20"
+      }`}
+    >
+      <CardContent className="p-5 space-y-4">
+        {/* Header */}
+        <div className="flex items-start gap-3">
+          <div
+            className={`mt-0.5 p-2 rounded-full flex-shrink-0 ${
+              isApproved
+                ? "bg-emerald-100"
+                : isRejected
+                ? "bg-muted"
+                : "bg-amber-100"
+            }`}
+          >
+            <AlertTriangle
+              className={`h-4 w-4 ${
+                isApproved
+                  ? "text-emerald-600"
+                  : isRejected
+                  ? "text-muted-foreground"
+                  : "text-amber-600"
+              }`}
+            />
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <p className="font-semibold text-foreground">
+                Low Stock Alert — {notif.propertyName}
+              </p>
+              <div className="flex items-center gap-2">
+                {isApproved && (
+                  <Badge className="text-xs bg-emerald-100 text-emerald-700 border-emerald-200 border gap-1">
+                    <CheckCircle2 className="h-3 w-3" />
+                    Restock Accepted
                   </Badge>
                 )}
+                {isRejected && (
+                  <Badge variant="outline" className="text-xs text-muted-foreground gap-1">
+                    <X className="h-3 w-3" />
+                    Declined
+                  </Badge>
+                )}
+                <span className="text-xs text-muted-foreground whitespace-nowrap">
+                  {formatDistanceToNow(new Date(notif.createdAt), { addSuffix: true })}
+                </span>
               </div>
-              <p className={`text-sm mt-1 ${notif.read ? 'text-muted-foreground' : 'text-foreground'}`}>
-                {notif.message}
-              </p>
+            </div>
+            <p className="text-sm text-muted-foreground mt-0.5">
+              The following items are running low at this property.
+            </p>
+          </div>
+        </div>
 
-              {notif.invoiceId && (
-                <div className="flex items-center gap-2 mt-3 flex-wrap">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-7 text-xs gap-1"
-                    onClick={() => setDetailOpen(true)}
-                  >
-                    <Receipt className="h-3.5 w-3.5" />
-                    View Invoice
-                  </Button>
-                  {!notif.read && invoice && invoice.status === "sent" && (
-                    <Button
-                      size="sm"
-                      className="h-7 text-xs gap-1 bg-amber-600 hover:bg-amber-700"
-                      onClick={handleApprove}
-                      disabled={approveInvoice.isPending}
-                    >
-                      {approveInvoice.isPending
-                        ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        : <CheckCircle2 className="h-3.5 w-3.5" />
-                      }
-                      Approve Restock
-                    </Button>
-                  )}
-                  {invoice && invoice.status === "approved" && (
-                    <Badge className="h-6 text-xs bg-emerald-100 text-emerald-700 border-emerald-200 border">
-                      <CheckCircle2 className="h-3 w-3 mr-1" />
-                      Approved
-                    </Badge>
-                  )}
-                  {invoice && invoice.status === "paid" && (
-                    <Badge className="h-6 text-xs bg-blue-100 text-blue-700 border-blue-200 border">
-                      <DollarSign className="h-3 w-3 mr-1" />
-                      Paid
-                    </Badge>
+        {/* Items list from invoice */}
+        {invoice ? (
+          <div className="rounded-lg border bg-background divide-y">
+            {invoice.items.map((item: any, i: number) => (
+              <div key={i} className="flex items-center justify-between px-3 py-2 text-sm">
+                <div className="flex items-center gap-2">
+                  <ShoppingCart className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0" />
+                  <span className="font-medium">{item.amenityName}</span>
+                </div>
+                <div className="flex items-center gap-3 text-muted-foreground text-xs">
+                  <span>Qty: {item.qty}</span>
+                  {item.unitPrice > 0 && (
+                    <span>${item.unitPrice.toFixed(2)} ea</span>
                   )}
                 </div>
-              )}
+              </div>
+            ))}
+            <div className="flex items-center justify-between px-3 py-2 bg-muted/30">
+              <span className="text-xs text-muted-foreground">Estimated restock cost</span>
+              <span className="font-bold text-sm">${invoice.subtotal.toFixed(2)}</span>
             </div>
           </div>
-        </CardContent>
-      </Card>
+        ) : (
+          /* Fallback: parse message if invoice not loaded yet */
+          <div className="rounded-lg border bg-background px-3 py-2.5">
+            <p className="text-sm text-foreground whitespace-pre-line">{notif.message}</p>
+          </div>
+        )}
 
-      {/* Invoice detail dialog */}
-      {invoice && (
-        <Dialog open={detailOpen} onOpenChange={setDetailOpen}>
-          <DialogContent className="sm:max-w-lg max-h-[90vh] flex flex-col">
-            <DialogHeader className="flex-shrink-0">
-              <DialogTitle className="flex items-center gap-2">
-                <Receipt className="h-5 w-5 text-primary" />
-                Restock Invoice #{invoice.id}
-              </DialogTitle>
-              <DialogDescription>
-                {invoice.propertyName} · {format(new Date(invoice.createdAt), "MMM d, yyyy")}
-              </DialogDescription>
-            </DialogHeader>
+        {/* Notes from admin */}
+        {invoice?.notes && (
+          <p className="text-xs text-muted-foreground italic px-1">Note: {invoice.notes}</p>
+        )}
 
-            <div className="flex-1 overflow-y-auto space-y-4 py-2">
-              {invoice.notes && (
-                <div className="rounded-lg bg-muted/40 border px-3 py-2 text-sm text-muted-foreground">
-                  {invoice.notes}
-                </div>
-              )}
+        {/* Action buttons — only when offer is still open (draft) */}
+        {isDraft && !notif.read && (
+          <div className="flex flex-col sm:flex-row gap-2 pt-1">
+            <Button
+              className="flex-1 gap-2 bg-amber-600 hover:bg-amber-700 text-white"
+              onClick={handleAccept}
+              disabled={isPending}
+            >
+              {approveInvoice.isPending
+                ? <Loader2 className="h-4 w-4 animate-spin" />
+                : <CheckCircle2 className="h-4 w-4" />
+              }
+              Yes, restock for me
+            </Button>
+            <Button
+              variant="outline"
+              className="flex-1 gap-2 text-muted-foreground"
+              onClick={handleDecline}
+              disabled={isPending}
+            >
+              {declineInvoice.isPending
+                ? <Loader2 className="h-4 w-4 animate-spin" />
+                : <X className="h-4 w-4" />
+              }
+              No thanks, I'll handle it
+            </Button>
+          </div>
+        )}
 
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Item</TableHead>
-                    <TableHead className="text-center">Qty</TableHead>
-                    <TableHead className="text-right">Unit Price</TableHead>
-                    <TableHead className="text-right">Total</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {invoice.items.map((item: any, i: number) => (
-                    <TableRow key={i}>
-                      <TableCell className="font-medium">{item.amenityName}</TableCell>
-                      <TableCell className="text-center">{item.qty}</TableCell>
-                      <TableCell className="text-right">${item.unitPrice.toFixed(2)}</TableCell>
-                      <TableCell className="text-right font-medium">${item.total.toFixed(2)}</TableCell>
-                    </TableRow>
-                  ))}
-                  <TableRow className="border-t-2">
-                    <TableCell colSpan={3} className="text-right font-bold">Total</TableCell>
-                    <TableCell className="text-right font-bold text-lg">${invoice.subtotal.toFixed(2)}</TableCell>
-                  </TableRow>
-                </TableBody>
-              </Table>
-
-              {invoice.status === "sent" && (
-                <div className="flex justify-end">
-                  <Button
-                    className="gap-2 bg-amber-600 hover:bg-amber-700"
-                    onClick={handleApprove}
-                    disabled={approveInvoice.isPending}
-                  >
-                    {approveInvoice.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
-                    Approve & Authorize Payment
-                  </Button>
-                </div>
-              )}
-            </div>
-          </DialogContent>
-        </Dialog>
-      )}
-    </>
+        {/* Already-acted state */}
+        {isApproved && (
+          <p className="text-xs text-emerald-700 font-medium flex items-center gap-1.5">
+            <CheckCircle2 className="h-3.5 w-3.5" />
+            You approved this restock. We'll take care of it!
+          </p>
+        )}
+        {isRejected && (
+          <p className="text-xs text-muted-foreground flex items-center gap-1.5">
+            <X className="h-3.5 w-3.5" />
+            You declined this restock — you'll handle it yourself.
+          </p>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 
@@ -215,11 +239,11 @@ export default function Notifications() {
 
   const getIcon = (type: string) => {
     switch (type) {
-      case 'low_stock': return <AlertTriangle className="h-5 w-5 text-destructive" />;
-      case 'restock_request': return <Send className="h-5 w-5 text-amber-600" />;
-      case 'order_placed': return <Package className="h-5 w-5 text-primary" />;
-      case 'order_confirmed': return <Clock className="h-5 w-5 text-yellow-500" />;
-      case 'order_delivered': return <CheckCircle2 className="h-5 w-5 text-green-600" />;
+      case "low_stock": return <AlertTriangle className="h-5 w-5 text-destructive" />;
+      case "restock_request": return <Send className="h-5 w-5 text-amber-600" />;
+      case "order_placed": return <Package className="h-5 w-5 text-primary" />;
+      case "order_confirmed": return <Clock className="h-5 w-5 text-yellow-500" />;
+      case "order_delivered": return <CheckCircle2 className="h-5 w-5 text-green-600" />;
       default: return <Bell className="h-5 w-5 text-muted-foreground" />;
     }
   };
@@ -255,41 +279,43 @@ export default function Notifications() {
           </div>
         ) : (
           notifications?.map((notif) => {
-            if (notif.type === "restock_request" && role === "manager") {
+            if (notif.type === "restock_request") {
               return (
                 <RestockInvoiceCard
                   key={notif.id}
                   notif={notif}
                   onMarkRead={handleMarkRead}
-                  markReadPending={markRead.isPending}
                 />
               );
             }
 
             return (
-              <Card key={notif.id} className={`transition-colors ${notif.read ? 'opacity-70 bg-muted/20' : 'border-primary/30 shadow-sm'}`}>
+              <Card
+                key={notif.id}
+                className={`transition-colors ${notif.read ? "opacity-70 bg-muted/20" : "border-primary/30 shadow-sm"}`}
+              >
                 <CardContent className="p-4 flex items-start gap-4">
-                  <div className={`mt-1 p-2 rounded-full ${notif.read ? 'bg-muted' : 'bg-primary/10'}`}>
+                  <div className={`mt-1 p-2 rounded-full ${notif.read ? "bg-muted" : "bg-primary/10"}`}>
                     {getIcon(notif.type)}
                   </div>
                   <div className="flex-1">
                     <div className="flex justify-between items-start gap-2">
-                      <p className={`font-medium ${notif.read ? 'text-muted-foreground' : 'text-foreground'}`}>
+                      <p className={`font-medium ${notif.read ? "text-muted-foreground" : "text-foreground"}`}>
                         {notif.propertyName}
                       </p>
                       <span className="text-xs text-muted-foreground whitespace-nowrap">
                         {formatDistanceToNow(new Date(notif.createdAt), { addSuffix: true })}
                       </span>
                     </div>
-                    <p className={`text-sm mt-1 ${notif.read ? 'text-muted-foreground' : 'text-foreground'}`}>
+                    <p className={`text-sm mt-1 ${notif.read ? "text-muted-foreground" : "text-foreground"}`}>
                       {notif.message}
                     </p>
                   </div>
                   {!notif.read && (
-                    <Button 
-                      variant="ghost" 
-                      size="sm" 
-                      className="text-xs shrink-0" 
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="text-xs shrink-0"
                       onClick={() => handleMarkRead(notif.id)}
                       disabled={markRead.isPending}
                     >

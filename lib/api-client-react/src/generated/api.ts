@@ -3770,7 +3770,7 @@ export const useDeleteAdminInvoicesId = <
 };
 
 /**
- * @summary Create invoice and send low-stock notification to manager
+ * @summary Create draft invoice and send low-stock notification offering manager the option to restock
  */
 export const getPostAdminSendRestockUrl = () => {
   return `/api/admin/send-restock`;
@@ -3833,7 +3833,7 @@ export type PostAdminSendRestockMutationBody = BodyType<SendRestockBody>;
 export type PostAdminSendRestockMutationError = ErrorType<unknown>;
 
 /**
- * @summary Create invoice and send low-stock notification to manager
+ * @summary Create draft invoice and send low-stock notification offering manager the option to restock
  */
 export const usePostAdminSendRestock = <
   TError = ErrorType<unknown>,
@@ -3953,7 +3953,7 @@ export function useGetManagerInvoices<
 }
 
 /**
- * @summary Manager approves a restock invoice
+ * @summary Manager accepts the restock offer
  */
 export const getPostManagerInvoicesIdApproveUrl = (id: number) => {
   return `/api/manager/invoices/${id}/approve`;
@@ -4014,7 +4014,7 @@ export type PostManagerInvoicesIdApproveMutationResult = NonNullable<
 export type PostManagerInvoicesIdApproveMutationError = ErrorType<unknown>;
 
 /**
- * @summary Manager approves a restock invoice
+ * @summary Manager accepts the restock offer
  */
 export const usePostManagerInvoicesIdApprove = <
   TError = ErrorType<unknown>,
@@ -4034,4 +4034,88 @@ export const usePostManagerInvoicesIdApprove = <
   TContext
 > => {
   return useMutation(getPostManagerInvoicesIdApproveMutationOptions(options));
+};
+
+/**
+ * @summary Manager declines the restock offer
+ */
+export const getPostManagerInvoicesIdDeclineUrl = (id: number) => {
+  return `/api/manager/invoices/${id}/decline`;
+};
+
+export const postManagerInvoicesIdDecline = async (
+  id: number,
+  options?: RequestInit,
+): Promise<Invoice> => {
+  return customFetch<Invoice>(getPostManagerInvoicesIdDeclineUrl(id), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getPostManagerInvoicesIdDeclineMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof postManagerInvoicesIdDecline>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof postManagerInvoicesIdDecline>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["postManagerInvoicesIdDecline"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof postManagerInvoicesIdDecline>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return postManagerInvoicesIdDecline(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type PostManagerInvoicesIdDeclineMutationResult = NonNullable<
+  Awaited<ReturnType<typeof postManagerInvoicesIdDecline>>
+>;
+
+export type PostManagerInvoicesIdDeclineMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Manager declines the restock offer
+ */
+export const usePostManagerInvoicesIdDecline = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof postManagerInvoicesIdDecline>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof postManagerInvoicesIdDecline>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getPostManagerInvoicesIdDeclineMutationOptions(options));
 };

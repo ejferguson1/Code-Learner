@@ -791,7 +791,7 @@ paths:
   /admin/send-restock:
     post:
       tags: [invoices]
-      summary: Create invoice and send low-stock notification to manager
+      summary: Create draft invoice and send low-stock notification offering manager the option to restock
       requestBody:
         required: true
         content:
@@ -829,7 +829,7 @@ paths:
   /manager/invoices/{id}/approve:
     post:
       tags: [invoices]
-      summary: Manager approves a restock invoice
+      summary: Manager accepts the restock offer
       parameters:
         - in: path
           name: id
@@ -839,6 +839,24 @@ paths:
       responses:
         "200":
           description: Approved invoice
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invoice"
+
+  /manager/invoices/{id}/decline:
+    post:
+      tags: [invoices]
+      summary: Manager declines the restock offer
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Declined invoice
           content:
             application/json:
               schema:
@@ -1446,7 +1464,7 @@ components:
           nullable: true
         status:
           type: string
-          enum: [draft, sent, approved, paid]
+          enum: [draft, sent, approved, paid, rejected]
         notes:
           type: string
           nullable: true
@@ -1479,7 +1497,7 @@ components:
           nullable: true
         status:
           type: string
-          enum: [draft, sent, approved, paid]
+          enum: [draft, sent, approved, paid, rejected]
         notes:
           type: string
           nullable: true
@@ -1535,7 +1553,7 @@ components:
       properties:
         status:
           type: string
-          enum: [draft, sent, approved, paid]
+          enum: [draft, sent, approved, paid, rejected]
           nullable: true
         notes:
           type: string
