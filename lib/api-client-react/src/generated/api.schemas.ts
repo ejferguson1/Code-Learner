@@ -47,18 +47,96 @@ export interface Invitation {
   id: number;
   email: string;
   token: string;
+  role: string;
   used: boolean;
   createdAt: string;
   usedAt?: string | null;
 }
 
+export type CreateInvitationBodyRole =
+  (typeof CreateInvitationBodyRole)[keyof typeof CreateInvitationBodyRole];
+
+export const CreateInvitationBodyRole = {
+  manager: "manager",
+  cleaner: "cleaner",
+} as const;
+
 export interface CreateInvitationBody {
   email: string;
+  role?: CreateInvitationBodyRole;
 }
 
 export interface InvitationVerifyResponse {
   valid: boolean;
+  role?: string | null;
   email?: string | null;
+}
+
+export type PropertyStockOverviewOverallStatus =
+  (typeof PropertyStockOverviewOverallStatus)[keyof typeof PropertyStockOverviewOverallStatus];
+
+export const PropertyStockOverviewOverallStatus = {
+  ok: "ok",
+  low: "low",
+  critical: "critical",
+  unchecked: "unchecked",
+} as const;
+
+export type StockItemStatus =
+  (typeof StockItemStatus)[keyof typeof StockItemStatus];
+
+export const StockItemStatus = {
+  ok: "ok",
+  low: "low",
+  critical: "critical",
+  unchecked: "unchecked",
+} as const;
+
+export interface StockItem {
+  amenityId: number;
+  amenityName: string;
+  unit: string;
+  category: string;
+  quantity?: number | null;
+  threshold: number;
+  status: StockItemStatus;
+}
+
+export interface PropertyStockOverview {
+  propertyId: number;
+  propertyName: string;
+  propertyAddress: string;
+  lastChecked?: string | null;
+  checkedBy?: string | null;
+  stockItems: StockItem[];
+  overallStatus: PropertyStockOverviewOverallStatus;
+}
+
+export interface CleanerProfile {
+  id: number;
+  name: string;
+  username: string;
+  email?: string | null;
+  createdAt: string;
+}
+
+export interface CleanerRegisterBody {
+  token: string;
+  name: string;
+  username: string;
+  password: string;
+  email?: string;
+}
+
+export interface CleanerLoginBody {
+  username: string;
+  password: string;
+}
+
+export interface CleanerLoginResponse {
+  success: boolean;
+  message: string;
+  cleaner?: CleanerProfile | null;
 }
 
 export interface DeleteInvitationParams {

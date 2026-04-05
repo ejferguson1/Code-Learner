@@ -10,6 +10,7 @@ export interface Invitation {
   id: number;
   email: string;
   token: string;
+  role: string;
   used: boolean;
   createdAt: Date;
   usedAt?: Date | null;

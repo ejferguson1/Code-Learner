@@ -22,6 +22,10 @@ import type {
   AdminMeResponse,
   AdminProfile,
   Amenity,
+  CleanerLoginBody,
+  CleanerLoginResponse,
+  CleanerProfile,
+  CleanerRegisterBody,
   CreateAmenityBody,
   CreateInvitationBody,
   CreateMarketplaceItemBody,
@@ -44,6 +48,7 @@ import type {
   Order,
   Property,
   PropertyInventorySnapshot,
+  PropertyStockOverview,
   SubmitInventoryBody,
   Threshold,
   UpdateAdminProfileBody,
@@ -699,7 +704,333 @@ export const useDeleteInvitation = <
 };
 
 /**
- * @summary Verify a manager invitation token
+ * @summary Get stock levels for all properties (admin only)
+ */
+export const getGetAdminInventoryOverviewUrl = () => {
+  return `/api/admin/inventory-overview`;
+};
+
+export const getAdminInventoryOverview = async (
+  options?: RequestInit,
+): Promise<PropertyStockOverview[]> => {
+  return customFetch<PropertyStockOverview[]>(
+    getGetAdminInventoryOverviewUrl(),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetAdminInventoryOverviewQueryKey = () => {
+  return [`/api/admin/inventory-overview`] as const;
+};
+
+export const getGetAdminInventoryOverviewQueryOptions = <
+  TData = Awaited<ReturnType<typeof getAdminInventoryOverview>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getAdminInventoryOverview>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetAdminInventoryOverviewQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getAdminInventoryOverview>>
+  > = ({ signal }) => getAdminInventoryOverview({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getAdminInventoryOverview>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetAdminInventoryOverviewQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getAdminInventoryOverview>>
+>;
+export type GetAdminInventoryOverviewQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Get stock levels for all properties (admin only)
+ */
+
+export function useGetAdminInventoryOverview<
+  TData = Awaited<ReturnType<typeof getAdminInventoryOverview>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getAdminInventoryOverview>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetAdminInventoryOverviewQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary List all registered cleaners
+ */
+export const getListCleanersUrl = () => {
+  return `/api/admin/cleaners`;
+};
+
+export const listCleaners = async (
+  options?: RequestInit,
+): Promise<CleanerProfile[]> => {
+  return customFetch<CleanerProfile[]>(getListCleanersUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListCleanersQueryKey = () => {
+  return [`/api/admin/cleaners`] as const;
+};
+
+export const getListCleanersQueryOptions = <
+  TData = Awaited<ReturnType<typeof listCleaners>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listCleaners>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListCleanersQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listCleaners>>> = ({
+    signal,
+  }) => listCleaners({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listCleaners>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListCleanersQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listCleaners>>
+>;
+export type ListCleanersQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List all registered cleaners
+ */
+
+export function useListCleaners<
+  TData = Awaited<ReturnType<typeof listCleaners>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listCleaners>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListCleanersQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Register a cleaner account from invite token
+ */
+export const getRegisterCleanerUrl = () => {
+  return `/api/auth/cleaner/register`;
+};
+
+export const registerCleaner = async (
+  cleanerRegisterBody: CleanerRegisterBody,
+  options?: RequestInit,
+): Promise<CleanerProfile> => {
+  return customFetch<CleanerProfile>(getRegisterCleanerUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(cleanerRegisterBody),
+  });
+};
+
+export const getRegisterCleanerMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof registerCleaner>>,
+    TError,
+    { data: BodyType<CleanerRegisterBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof registerCleaner>>,
+  TError,
+  { data: BodyType<CleanerRegisterBody> },
+  TContext
+> => {
+  const mutationKey = ["registerCleaner"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof registerCleaner>>,
+    { data: BodyType<CleanerRegisterBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return registerCleaner(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RegisterCleanerMutationResult = NonNullable<
+  Awaited<ReturnType<typeof registerCleaner>>
+>;
+export type RegisterCleanerMutationBody = BodyType<CleanerRegisterBody>;
+export type RegisterCleanerMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Register a cleaner account from invite token
+ */
+export const useRegisterCleaner = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof registerCleaner>>,
+    TError,
+    { data: BodyType<CleanerRegisterBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof registerCleaner>>,
+  TError,
+  { data: BodyType<CleanerRegisterBody> },
+  TContext
+> => {
+  return useMutation(getRegisterCleanerMutationOptions(options));
+};
+
+/**
+ * @summary Login as a registered cleaner
+ */
+export const getCleanerLoginUrl = () => {
+  return `/api/auth/cleaner/login`;
+};
+
+export const cleanerLogin = async (
+  cleanerLoginBody: CleanerLoginBody,
+  options?: RequestInit,
+): Promise<CleanerLoginResponse> => {
+  return customFetch<CleanerLoginResponse>(getCleanerLoginUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(cleanerLoginBody),
+  });
+};
+
+export const getCleanerLoginMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof cleanerLogin>>,
+    TError,
+    { data: BodyType<CleanerLoginBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof cleanerLogin>>,
+  TError,
+  { data: BodyType<CleanerLoginBody> },
+  TContext
+> => {
+  const mutationKey = ["cleanerLogin"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof cleanerLogin>>,
+    { data: BodyType<CleanerLoginBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return cleanerLogin(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CleanerLoginMutationResult = NonNullable<
+  Awaited<ReturnType<typeof cleanerLogin>>
+>;
+export type CleanerLoginMutationBody = BodyType<CleanerLoginBody>;
+export type CleanerLoginMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Login as a registered cleaner
+ */
+export const useCleanerLogin = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof cleanerLogin>>,
+    TError,
+    { data: BodyType<CleanerLoginBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof cleanerLogin>>,
+  TError,
+  { data: BodyType<CleanerLoginBody> },
+  TContext
+> => {
+  return useMutation(getCleanerLoginMutationOptions(options));
+};
+
+/**
+ * @summary Verify an invitation token
  */
 export const getVerifyInvitationUrl = (token: string) => {
   return `/api/invitations/verify/${token}`;
@@ -759,7 +1090,7 @@ export type VerifyInvitationQueryResult = NonNullable<
 export type VerifyInvitationQueryError = ErrorType<unknown>;
 
 /**
- * @summary Verify a manager invitation token
+ * @summary Verify an invitation token
  */
 
 export function useVerifyInvitation<

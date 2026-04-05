@@ -81,6 +81,7 @@ export const ListInvitationsResponseItem = zod.object({
   id: zod.number(),
   email: zod.string(),
   token: zod.string(),
+  role: zod.string(),
   used: zod.boolean(),
   createdAt: zod.coerce.date(),
   usedAt: zod.coerce.date().nullish(),
@@ -92,6 +93,7 @@ export const ListInvitationsResponse = zod.array(ListInvitationsResponseItem);
  */
 export const CreateInvitationBody = zod.object({
   email: zod.string(),
+  role: zod.enum(["manager", "cleaner"]).optional(),
 });
 
 /**
@@ -102,7 +104,78 @@ export const DeleteInvitationParams = zod.object({
 });
 
 /**
- * @summary Verify a manager invitation token
+ * @summary Get stock levels for all properties (admin only)
+ */
+export const GetAdminInventoryOverviewResponseItem = zod.object({
+  propertyId: zod.number(),
+  propertyName: zod.string(),
+  propertyAddress: zod.string(),
+  lastChecked: zod.coerce.date().nullish(),
+  checkedBy: zod.string().nullish(),
+  stockItems: zod.array(
+    zod.object({
+      amenityId: zod.number(),
+      amenityName: zod.string(),
+      unit: zod.string(),
+      category: zod.string(),
+      quantity: zod.number().nullish(),
+      threshold: zod.number(),
+      status: zod.enum(["ok", "low", "critical", "unchecked"]),
+    }),
+  ),
+  overallStatus: zod.enum(["ok", "low", "critical", "unchecked"]),
+});
+export const GetAdminInventoryOverviewResponse = zod.array(
+  GetAdminInventoryOverviewResponseItem,
+);
+
+/**
+ * @summary List all registered cleaners
+ */
+export const ListCleanersResponseItem = zod.object({
+  id: zod.number(),
+  name: zod.string(),
+  username: zod.string(),
+  email: zod.string().nullish(),
+  createdAt: zod.coerce.date(),
+});
+export const ListCleanersResponse = zod.array(ListCleanersResponseItem);
+
+/**
+ * @summary Register a cleaner account from invite token
+ */
+export const RegisterCleanerBody = zod.object({
+  token: zod.string(),
+  name: zod.string(),
+  username: zod.string(),
+  password: zod.string(),
+  email: zod.string().optional(),
+});
+
+/**
+ * @summary Login as a registered cleaner
+ */
+export const CleanerLoginBody = zod.object({
+  username: zod.string(),
+  password: zod.string(),
+});
+
+export const CleanerLoginResponse = zod.object({
+  success: zod.boolean(),
+  message: zod.string(),
+  cleaner: zod
+    .object({
+      id: zod.number(),
+      name: zod.string(),
+      username: zod.string(),
+      email: zod.string().nullish(),
+      createdAt: zod.coerce.date(),
+    })
+    .nullish(),
+});
+
+/**
+ * @summary Verify an invitation token
  */
 export const VerifyInvitationParams = zod.object({
   token: zod.coerce.string(),
@@ -110,6 +183,7 @@ export const VerifyInvitationParams = zod.object({
 
 export const VerifyInvitationResponse = zod.object({
   valid: zod.boolean(),
+  role: zod.string().nullish(),
   email: zod.string().nullish(),
 });
 

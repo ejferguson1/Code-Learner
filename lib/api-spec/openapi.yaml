@@ -18,6 +18,7 @@ tags:
   - name: dashboard
   - name: auth
   - name: admin
+  - name: cleaners
 
 paths:
   /healthz:
@@ -144,11 +145,79 @@ paths:
         "204":
           description: Deleted
 
+  /admin/inventory-overview:
+    get:
+      operationId: getAdminInventoryOverview
+      tags: [admin]
+      summary: Get stock levels for all properties (admin only)
+      responses:
+        "200":
+          description: Inventory overview
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PropertyStockOverview"
+
+  /admin/cleaners:
+    get:
+      operationId: listCleaners
+      tags: [admin]
+      summary: List all registered cleaners
+      responses:
+        "200":
+          description: Cleaners
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CleanerProfile"
+
+  /auth/cleaner/register:
+    post:
+      operationId: registerCleaner
+      tags: [auth]
+      summary: Register a cleaner account from invite token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CleanerRegisterBody"
+      responses:
+        "201":
+          description: Cleaner registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CleanerProfile"
+
+  /auth/cleaner/login:
+    post:
+      operationId: cleanerLogin
+      tags: [auth]
+      summary: Login as a registered cleaner
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CleanerLoginBody"
+      responses:
+        "200":
+          description: Login result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CleanerLoginResponse"
+
   /invitations/verify/{token}:
     get:
       operationId: verifyInvitation
       tags: [auth]
-      summary: Verify a manager invitation token
+      summary: Verify an invitation token
       parameters:
         - name: token
           in: path
@@ -695,6 +764,8 @@ components:
           type: string
         token:
           type: string
+        role:
+          type: string
         used:
           type: boolean
         createdAt:
@@ -704,13 +775,16 @@ components:
           type: string
           format: date-time
           nullable: true
-      required: [id, email, token, used, createdAt]
+      required: [id, email, token, role, used, createdAt]
 
     CreateInvitationBody:
       type: object
       properties:
         email:
           type: string
+        role:
+          type: string
+          enum: [manager, cleaner]
       required: [email]
 
     InvitationVerifyResponse:
@@ -718,10 +792,112 @@ components:
       properties:
         valid:
           type: boolean
+        role:
+          type: string
+          nullable: true
         email:
           type: string
           nullable: true
       required: [valid]
+
+    PropertyStockOverview:
+      type: object
+      properties:
+        propertyId:
+          type: integer
+        propertyName:
+          type: string
+        propertyAddress:
+          type: string
+        lastChecked:
+          type: string
+          format: date-time
+          nullable: true
+        checkedBy:
+          type: string
+          nullable: true
+        stockItems:
+          type: array
+          items:
+            $ref: "#/components/schemas/StockItem"
+        overallStatus:
+          type: string
+          enum: [ok, low, critical, unchecked]
+      required: [propertyId, propertyName, propertyAddress, stockItems, overallStatus]
+
+    StockItem:
+      type: object
+      properties:
+        amenityId:
+          type: integer
+        amenityName:
+          type: string
+        unit:
+          type: string
+        category:
+          type: string
+        quantity:
+          type: integer
+          nullable: true
+        threshold:
+          type: integer
+        status:
+          type: string
+          enum: [ok, low, critical, unchecked]
+      required: [amenityId, amenityName, unit, category, threshold, status]
+
+    CleanerProfile:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        username:
+          type: string
+        email:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, name, username, createdAt]
+
+    CleanerRegisterBody:
+      type: object
+      properties:
+        token:
+          type: string
+        name:
+          type: string
+        username:
+          type: string
+        password:
+          type: string
+        email:
+          type: string
+      required: [token, name, username, password]
+
+    CleanerLoginBody:
+      type: object
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+      required: [username, password]
+
+    CleanerLoginResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        cleaner:
+          $ref: "#/components/schemas/CleanerProfile"
+          nullable: true
+      required: [success, message]
 
     DeleteInvitationParams:
       type: object

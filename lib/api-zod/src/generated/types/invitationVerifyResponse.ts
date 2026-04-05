@@ -8,5 +8,6 @@
 
 export interface InvitationVerifyResponse {
   valid: boolean;
+  role?: string | null;
   email?: string | null;
 }

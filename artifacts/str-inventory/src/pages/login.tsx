@@ -1,16 +1,17 @@
 import { useState } from "react";
 import { useLocation } from "wouter";
-import { useAdminLogin } from "@workspace/api-client-react";
+import { useAdminLogin, useCleanerLogin } from "@workspace/api-client-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { useRole } from "@/hooks/use-role";
 import {
-  ClipboardCheck, CheckCircle2, Key, Home, Shield, ArrowRight, Loader2, Lock, Eye, EyeOff,
+  ClipboardCheck, CheckCircle2, Key, Home, Shield, ArrowRight, Loader2, Lock, Eye, EyeOff, User,
 } from "lucide-react";
 
 type Tab = "cleaner" | "manager" | "admin";
+type CleanerMode = "registered" | "guest";
 
 const FEATURES = [
   "Log amenity stock during every clean",
@@ -26,25 +27,52 @@ export default function LoginPage() {
   const { toast } = useToast();
 
   const [tab, setTab] = useState<Tab>("cleaner");
-  const [cleanerName, setCleanerName] = useState("");
+  const [cleanerMode, setCleanerMode] = useState<CleanerMode>("registered");
+  const [guestName, setGuestName] = useState("");
+  const [cleanerUsername, setCleanerUsername] = useState("");
+  const [cleanerPassword, setCleanerPassword] = useState("");
   const [inviteCode, setInviteCode] = useState("");
   const [adminUsername, setAdminUsername] = useState("");
   const [adminPassword, setAdminPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
+  const [showAdminPw, setShowAdminPw] = useState(false);
+  const [showCleanerPw, setShowCleanerPw] = useState(false);
 
   const adminLogin = useAdminLogin();
+  const cleanerLogin = useCleanerLogin();
 
   const managerAlreadyVerified = localStorage.getItem("manager_verified") === "true";
 
-  const handleCleanerLogin = (e: React.FormEvent) => {
+  const handleGuestLogin = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!cleanerName.trim()) {
+    if (!guestName.trim()) {
       toast({ title: "Please enter your name", variant: "destructive" });
       return;
     }
     setRole("cleaner");
-    localStorage.setItem("cleaner_name", cleanerName.trim());
+    localStorage.setItem("cleaner_name", guestName.trim());
     setLocation("/cleaner");
+  };
+
+  const handleCleanerLogin = (e: React.FormEvent) => {
+    e.preventDefault();
+    cleanerLogin.mutate(
+      { data: { username: cleanerUsername, password: cleanerPassword } },
+      {
+        onSuccess: (data) => {
+          if (data.success && data.cleaner) {
+            setRole("cleaner");
+            localStorage.setItem("cleaner_name", data.cleaner.name);
+            localStorage.setItem("cleaner_username", data.cleaner.username);
+            setLocation("/cleaner");
+          } else {
+            toast({ title: "Login failed", description: data.message, variant: "destructive" });
+          }
+        },
+        onError: () => {
+          toast({ title: "Login failed", description: "Invalid username or password.", variant: "destructive" });
+        },
+      }
+    );
   };
 
   const handleManagerLogin = (e: React.FormEvent) => {
@@ -160,51 +188,118 @@ export default function LoginPage() {
             ))}
           </div>
 
-          {/* Cleaner Form */}
+          {/* ── Cleaner ── */}
           {tab === "cleaner" && (
-            <form onSubmit={handleCleanerLogin} className="space-y-5">
-              <div className="space-y-2">
-                <Label htmlFor="cleanerName" className="text-sm font-medium">Your Name</Label>
-                <Input
-                  id="cleanerName"
-                  placeholder="e.g. Maria Garcia"
-                  value={cleanerName}
-                  onChange={(e) => setCleanerName(e.target.value)}
-                  className="h-12"
-                  autoComplete="name"
-                  autoFocus
-                />
-                <p className="text-xs text-muted-foreground">
-                  Your name will be attached to all inventory submissions.
-                </p>
+            <div className="space-y-5">
+              {/* Mode toggle */}
+              <div className="flex rounded-lg border p-1 gap-1 text-sm">
+                <button
+                  onClick={() => setCleanerMode("registered")}
+                  className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-md font-medium transition-colors ${cleanerMode === "registered" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
+                >
+                  <User className="h-3.5 w-3.5" />
+                  Sign In
+                </button>
+                <button
+                  onClick={() => setCleanerMode("guest")}
+                  className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-md font-medium transition-colors ${cleanerMode === "guest" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
+                >
+                  <ArrowRight className="h-3.5 w-3.5" />
+                  Continue as Guest
+                </button>
               </div>
-              <Button type="submit" className="w-full h-12 text-base font-medium">
-                Start Inventory Check
-                <ArrowRight className="ml-2 h-4 w-4" />
-              </Button>
-            </form>
+
+              {cleanerMode === "registered" ? (
+                <form onSubmit={handleCleanerLogin} className="space-y-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="cleanerUsername">Username</Label>
+                    <Input
+                      id="cleanerUsername"
+                      placeholder="your-username"
+                      value={cleanerUsername}
+                      onChange={e => setCleanerUsername(e.target.value)}
+                      className="h-11"
+                      autoComplete="username"
+                      autoFocus
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="cleanerPw">Password</Label>
+                    <div className="relative">
+                      <Input
+                        id="cleanerPw"
+                        type={showCleanerPw ? "text" : "password"}
+                        placeholder="••••••••"
+                        value={cleanerPassword}
+                        onChange={e => setCleanerPassword(e.target.value)}
+                        className="h-11 pr-10"
+                        autoComplete="current-password"
+                      />
+                      <button
+                        type="button"
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                        onClick={() => setShowCleanerPw(v => !v)}
+                        tabIndex={-1}
+                      >
+                        {showCleanerPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      </button>
+                    </div>
+                  </div>
+                  <Button type="submit" className="w-full h-11 text-base font-medium" disabled={cleanerLogin.isPending}>
+                    {cleanerLogin.isPending
+                      ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Signing in...</>
+                      : <><ArrowRight className="mr-2 h-4 w-4" />Sign In</>
+                    }
+                  </Button>
+                  <p className="text-center text-xs text-muted-foreground">
+                    Don't have an account? Ask your admin for a cleaner invite.
+                  </p>
+                </form>
+              ) : (
+                <form onSubmit={handleGuestLogin} className="space-y-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="guestName">Your Name</Label>
+                    <Input
+                      id="guestName"
+                      placeholder="e.g. Maria Garcia"
+                      value={guestName}
+                      onChange={e => setGuestName(e.target.value)}
+                      className="h-11"
+                      autoFocus
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      Your name will appear on all inventory submissions.
+                    </p>
+                  </div>
+                  <Button type="submit" className="w-full h-11 text-base font-medium">
+                    Start Inventory Check
+                    <ArrowRight className="ml-2 h-4 w-4" />
+                  </Button>
+                </form>
+              )}
+            </div>
           )}
 
-          {/* Manager Form */}
+          {/* ── Manager ── */}
           {tab === "manager" && (
             <form onSubmit={handleManagerLogin} className="space-y-5">
               {managerAlreadyVerified ? (
-                <div className="rounded-lg border border-green-200 bg-green-50 p-4 flex items-start gap-3">
-                  <CheckCircle2 className="h-5 w-5 text-green-600 mt-0.5 flex-shrink-0" />
+                <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 flex items-start gap-3">
+                  <CheckCircle2 className="h-5 w-5 text-emerald-600 mt-0.5 flex-shrink-0" />
                   <div>
-                    <p className="text-sm font-medium text-green-800">Access verified</p>
-                    <p className="text-xs text-green-600 mt-0.5">Your manager invitation has already been accepted.</p>
+                    <p className="text-sm font-medium text-emerald-800">Access verified</p>
+                    <p className="text-xs text-emerald-600 mt-0.5">Your manager invitation has already been accepted.</p>
                   </div>
                 </div>
               ) : (
                 <div className="space-y-2">
-                  <Label htmlFor="inviteCode" className="text-sm font-medium">Invite Token</Label>
+                  <Label htmlFor="inviteCode">Invite Token</Label>
                   <Input
                     id="inviteCode"
                     placeholder="Paste your invite token..."
                     value={inviteCode}
-                    onChange={(e) => setInviteCode(e.target.value)}
-                    className="h-12 font-mono text-sm"
+                    onChange={e => setInviteCode(e.target.value)}
+                    className="h-11 font-mono text-sm"
                     autoFocus
                   />
                   <p className="text-xs text-muted-foreground">
@@ -212,7 +307,7 @@ export default function LoginPage() {
                   </p>
                 </div>
               )}
-              <Button type="submit" className="w-full h-12 text-base font-medium">
+              <Button type="submit" className="w-full h-11 text-base font-medium">
                 {managerAlreadyVerified ? "Access Manager Dashboard" : "Verify & Continue"}
                 <ArrowRight className="ml-2 h-4 w-4" />
               </Button>
@@ -231,44 +326,44 @@ export default function LoginPage() {
             </form>
           )}
 
-          {/* Admin Form */}
+          {/* ── Admin ── */}
           {tab === "admin" && (
-            <form onSubmit={handleAdminLogin} className="space-y-5">
+            <form onSubmit={handleAdminLogin} className="space-y-4">
               <div className="space-y-2">
-                <Label htmlFor="adminUsername" className="text-sm font-medium">Username</Label>
+                <Label htmlFor="adminUsername">Username</Label>
                 <Input
                   id="adminUsername"
                   placeholder="admin"
                   value={adminUsername}
-                  onChange={(e) => setAdminUsername(e.target.value)}
-                  className="h-12"
+                  onChange={e => setAdminUsername(e.target.value)}
+                  className="h-11"
                   autoComplete="username"
                   autoFocus
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="adminPassword" className="text-sm font-medium">Password</Label>
+                <Label htmlFor="adminPassword">Password</Label>
                 <div className="relative">
                   <Input
                     id="adminPassword"
-                    type={showPassword ? "text" : "password"}
+                    type={showAdminPw ? "text" : "password"}
                     placeholder="••••••••"
                     value={adminPassword}
-                    onChange={(e) => setAdminPassword(e.target.value)}
-                    className="h-12 pr-11"
+                    onChange={e => setAdminPassword(e.target.value)}
+                    className="h-11 pr-11"
                     autoComplete="current-password"
                   />
                   <button
                     type="button"
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
-                    onClick={() => setShowPassword(v => !v)}
+                    onClick={() => setShowAdminPw(v => !v)}
                     tabIndex={-1}
                   >
-                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    {showAdminPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
                 </div>
               </div>
-              <Button type="submit" className="w-full h-12 text-base font-medium" disabled={adminLogin.isPending}>
+              <Button type="submit" className="w-full h-11 text-base font-medium" disabled={adminLogin.isPending}>
                 {adminLogin.isPending ? (
                   <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Signing in...</>
                 ) : (
@@ -279,7 +374,7 @@ export default function LoginPage() {
           )}
 
           <p className="text-center text-xs text-muted-foreground mt-8">
-            Manager access requires an invitation from your admin.
+            Manager & cleaner access requires an invitation from your admin.
           </p>
         </div>
       </div>

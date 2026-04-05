@@ -23,23 +23,32 @@ pnpm workspace monorepo using TypeScript. Each package manages its own dependenc
 A short-term rental (STR) inventory management system for cleaning businesses.
 
 ### Features
-- **Cleaner view**: Mobile-friendly form to log amenity quantities per property; tabs for managing properties and amenities
+- **Login screen**: Always shown at `/`; split-panel design (branded left + form right); three tabs: Cleaner / Manager / Admin
+- **Cleaner view**: Registered cleaners sign in with username+password; guest cleaners enter name only; mobile-friendly inventory form
+- **Cleaner accounts**: Admin invites cleaners; cleaner follows invite link → creates account (name, username, password) at `/invite/:token`
 - **Property Manager dashboard**: Invite-only access; overview of all properties and stock levels
-- **Admin panel**: Username/password protected admin portal at `/admin`; manage manager invitations; update admin profile (username, email, password)
+- **Admin panel** (4 tabs):
+  - **Inventory**: Full stock overview across all properties — color-coded cards (ok/low/critical/unchecked) with expandable amenity detail
+  - **Invitations**: Create and manage manager + cleaner invites; role selector dropdown; table shows role + status
+  - **Team**: List of all registered cleaner accounts
+  - **Profile**: Update admin username, email, password
 - **Invite-only manager access**: Admin generates invite tokens; managers use `/invite/:token` to verify access
+- **Cleaner invite with account creation**: Admin sends cleaner invite; cleaner creates account on invite page
 - **Low-stock alerts**: Customizable thresholds per property/amenity — notifications triggered automatically when stock drops below minimum
 - **Marketplace**: Products offered by the cleaning company, with cart and order placement
 - **Notifications**: Bell icon with unread badge, tracks low-stock and order status updates
 - **Order management**: Create and track supply orders per property
 - **Back buttons**: All sub-pages have back navigation
+- **Route guards**: `/cleaner` and `/manager` require authentication (redirect to `/` if not logged in)
+- **Session**: Role stored in sessionStorage (clears on new tab/session) so login screen always shows fresh
 
-### Admin Credentials (initial)
-- Username: `admin`
-- Password: `SupplyTrack2025!`
-- URL: `/admin/login`
+### Admin Credentials
+- Username: `Ejferguson`
+- Password: `Squirt@321`
+- URL: `/admin` (redirects to `/admin/login` if not authenticated)
 
 ### Data Models
-- Properties, Amenities, Inventory Logs, Thresholds, Marketplace Items, Orders, Notifications, AdminUsers, ManagerInvitations
+- Properties, Amenities, Inventory Logs, Thresholds, Marketplace Items, Orders, Notifications, AdminUsers, ManagerInvitations (with `role` column: manager|cleaner), Cleaners
 
 ### Session Store
 - Uses `connect-pg-simple` with PostgreSQL session table
