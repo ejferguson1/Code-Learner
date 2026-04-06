@@ -15,4 +15,7 @@ export interface MarketplaceItem {
   category: string;
   inStock: boolean;
   amenityId?: number | null;
+  stockQuantity?: number | null;
+  pendingQuantity?: number;
+  availableQuantity?: number | null;
 }

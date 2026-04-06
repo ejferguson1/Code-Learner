@@ -350,6 +350,22 @@ export default function Marketplace() {
                       {item.category}
                     </span>
                   </div>
+                  {item.availableQuantity != null && (
+                    <div className="flex items-center gap-1.5 pt-0.5 flex-wrap">
+                      <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded ${
+                        item.availableQuantity === 0
+                          ? "bg-red-100 text-red-700"
+                          : item.availableQuantity <= 5
+                          ? "bg-amber-100 text-amber-700"
+                          : "bg-emerald-100 text-emerald-700"
+                      }`}>
+                        {item.availableQuantity === 0 ? "Out of stock" : `${item.availableQuantity} left`}
+                      </span>
+                      {(item.pendingQuantity ?? 0) > 0 && (
+                        <span className="text-[10px] text-amber-600">{item.pendingQuantity} pending</span>
+                      )}
+                    </div>
+                  )}
                 </CardContent>
 
                 <CardFooter className="p-3 pt-0">

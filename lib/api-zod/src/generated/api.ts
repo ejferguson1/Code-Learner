@@ -421,6 +421,9 @@ export const ListMarketplaceItemsResponseItem = zod.object({
   category: zod.string(),
   inStock: zod.boolean(),
   amenityId: zod.number().nullish(),
+  stockQuantity: zod.number().nullable().optional(),
+  pendingQuantity: zod.number().optional(),
+  availableQuantity: zod.number().nullable().optional(),
 });
 export const ListMarketplaceItemsResponse = zod.array(
   ListMarketplaceItemsResponseItem,
@@ -437,6 +440,7 @@ export const CreateMarketplaceItemBody = zod.object({
   category: zod.string(),
   inStock: zod.boolean(),
   amenityId: zod.number().nullish(),
+  stockQuantity: zod.number().nullable().optional(),
 });
 
 /**
@@ -454,6 +458,7 @@ export const UpdateMarketplaceItemBody = zod.object({
   category: zod.string(),
   inStock: zod.boolean(),
   amenityId: zod.number().nullish(),
+  stockQuantity: zod.number().nullable().optional(),
 });
 
 export const UpdateMarketplaceItemResponse = zod.object({
@@ -465,6 +470,9 @@ export const UpdateMarketplaceItemResponse = zod.object({
   category: zod.string(),
   inStock: zod.boolean(),
   amenityId: zod.number().nullish(),
+  stockQuantity: zod.number().nullable().optional(),
+  pendingQuantity: zod.number().optional(),
+  availableQuantity: zod.number().nullable().optional(),
 });
 
 /**

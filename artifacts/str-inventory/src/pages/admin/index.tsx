@@ -755,7 +755,7 @@ function PropertiesTab({ enabled, managerInvitations }: { enabled: boolean; mana
 
 const CATEGORIES = ["Toiletries", "Bedding", "Kitchen", "Cleaning Supplies", "Bathroom", "Laundry", "Other"];
 const UNITS = ["each", "pack", "bottle", "roll", "set", "bag", "box", "case", "pair"];
-const EMPTY_PRODUCT_FORM = { name: "", description: "", price: "", unit: "each", category: "Other", inStock: true };
+const EMPTY_PRODUCT_FORM = { name: "", description: "", price: "", unit: "each", category: "Other", inStock: true, stockQuantity: "" };
 
 function ProductsTab({ enabled }: { enabled: boolean }) {
   const { toast } = useToast();
@@ -802,6 +802,7 @@ function ProductsTab({ enabled }: { enabled: boolean }) {
       unit: p.unit,
       category: p.category,
       inStock: p.inStock,
+      stockQuantity: p.stockQuantity != null ? String(p.stockQuantity) : "",
     });
     setSheetOpen(true);
   };
@@ -816,6 +817,7 @@ function ProductsTab({ enabled }: { enabled: boolean }) {
       toast({ title: "Enter a valid price", variant: "destructive" });
       return;
     }
+    const stockQty = form.stockQuantity.trim() !== "" ? parseInt(form.stockQuantity, 10) : null;
     const payload = {
       name: form.name.trim(),
       description: form.description.trim(),
@@ -823,6 +825,7 @@ function ProductsTab({ enabled }: { enabled: boolean }) {
       unit: form.unit,
       category: form.category,
       inStock: form.inStock,
+      stockQuantity: stockQty,
     };
 
     if (editTarget) {
@@ -995,7 +998,8 @@ function ProductsTab({ enabled }: { enabled: boolean }) {
                       <TableHead>Category</TableHead>
                       <TableHead>Price</TableHead>
                       <TableHead>Unit</TableHead>
-                      <TableHead>Stock Status</TableHead>
+                      <TableHead>Warehouse Stock</TableHead>
+                      <TableHead>Status</TableHead>
                       <TableHead className="text-right">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -1015,6 +1019,23 @@ function ProductsTab({ enabled }: { enabled: boolean }) {
                         </TableCell>
                         <TableCell><span className="font-semibold">${Number(p.price).toFixed(2)}</span></TableCell>
                         <TableCell className="text-muted-foreground text-sm">{p.unit}</TableCell>
+                        <TableCell>
+                          {p.stockQuantity != null ? (
+                            <div className="space-y-0.5">
+                              <div className="flex items-center gap-2 text-xs">
+                                <span className="font-semibold">{p.availableQuantity ?? 0}</span>
+                                <span className="text-muted-foreground">available</span>
+                              </div>
+                              {(p.pendingQuantity ?? 0) > 0 && (
+                                <div className="text-[10px] text-amber-600">
+                                  {p.pendingQuantity} pending delivery
+                                </div>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-xs text-muted-foreground italic">Unlimited</span>
+                          )}
+                        </TableCell>
                         <TableCell>
                           <button
                             onClick={() => handleToggleStock(p)}
@@ -1154,10 +1175,30 @@ function ProductsTab({ enabled }: { enabled: boolean }) {
               </Select>
             </div>
 
+            <div className="space-y-2">
+              <Label htmlFor="prod-stock">
+                Warehouse Stock
+                <span className="ml-1.5 text-xs font-normal text-muted-foreground">(optional)</span>
+              </Label>
+              <Input
+                id="prod-stock"
+                type="number"
+                min="0"
+                step="1"
+                placeholder="Leave blank for unlimited"
+                value={form.stockQuantity}
+                onChange={e => setForm(f => ({ ...f, stockQuantity: e.target.value }))}
+              />
+              <p className="text-xs text-muted-foreground">
+                Set a warehouse quantity to track available inventory. Orders will be blocked when stock runs out.
+                Leave blank to allow unlimited ordering.
+              </p>
+            </div>
+
             <div className="flex items-center justify-between rounded-lg border p-4">
               <div>
                 <p className="font-medium text-sm">In Stock</p>
-                <p className="text-xs text-muted-foreground">Toggle availability status</p>
+                <p className="text-xs text-muted-foreground">Override availability status (only used when stock is not tracked)</p>
               </div>
               <Switch
                 checked={form.inStock}

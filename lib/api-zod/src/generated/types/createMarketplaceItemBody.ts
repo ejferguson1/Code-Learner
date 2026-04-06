@@ -14,4 +14,5 @@ export interface CreateMarketplaceItemBody {
   category: string;
   inStock: boolean;
   amenityId?: number | null;
+  stockQuantity?: number | null;
 }

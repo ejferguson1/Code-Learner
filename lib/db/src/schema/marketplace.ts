@@ -11,6 +11,8 @@ export const marketplaceItemsTable = pgTable("marketplace_items", {
   category: text("category").notNull(),
   inStock: boolean("in_stock").notNull().default(true),
   amenityId: integer("amenity_id"),
+  stockQuantity: integer("stock_quantity"),
+  pendingQuantity: integer("pending_quantity").notNull().default(0),
 });
 
 export const insertMarketplaceItemSchema = createInsertSchema(marketplaceItemsTable).omit({ id: true });
