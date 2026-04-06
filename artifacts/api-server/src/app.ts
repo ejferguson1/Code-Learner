@@ -47,7 +47,7 @@ app.use(
     store: new PgStore({
       pool,
       tableName: "session",
-      createTableIfMissing: false,
+      createTableIfMissing: true,
     }),
     secret: process.env.SESSION_SECRET || "supplytrack-dev-secret",
     resave: false,
