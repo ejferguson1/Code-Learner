@@ -3,6 +3,7 @@ import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { propertiesTable } from "./properties";
 import { marketplaceItemsTable } from "./marketplace";
+import { ordersTable } from "./orders";
 
 export const invoicesTable = pgTable("invoices", {
   id: serial("id").primaryKey(),
@@ -19,6 +20,7 @@ export const invoiceItemsTable = pgTable("invoice_items", {
   invoiceId: integer("invoice_id").notNull().references(() => invoicesTable.id, { onDelete: "cascade" }),
   amenityName: text("amenity_name").notNull(),
   marketplaceItemId: integer("marketplace_item_id").references(() => marketplaceItemsTable.id, { onDelete: "set null" }),
+  orderId: integer("order_id").references(() => ordersTable.id, { onDelete: "set null" }),
   qty: integer("qty").notNull(),
   unitPrice: numeric("unit_price", { precision: 10, scale: 2 }).notNull(),
 });

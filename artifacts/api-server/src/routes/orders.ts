@@ -390,12 +390,13 @@ router.patch("/orders/:id/status", async (req, res): Promise<void> => {
 
     const tab = await getOrCreateTabInvoice(order.propertyId, property?.managerEmail ?? null);
 
-    // Append items to tab
+    // Append items to tab (stamped with orderId so cancellation can remove them)
     await db.insert(invoiceItemsTable).values(
       fullOrderItems.map(i => ({
         invoiceId: tab.id,
         amenityName: i.itemName,
         marketplaceItemId: i.marketplaceItemId,
+        orderId: order.id,
         qty: i.quantity,
         unitPrice: i.unitPrice as unknown as string,
       }))
@@ -411,18 +412,63 @@ router.patch("/orders/:id/status", async (req, res): Promise<void> => {
         .where(eq(invoicesTable.id, tab.id));
     }
 
-  } else if (parsed.data.status === "cancelled" && existingOrder.status !== "delivered") {
-    // Release pending quantities on cancel (only if not yet delivered)
-    for (const item of orderItems) {
-      const [mItem] = await db.select().from(marketplaceItemsTable).where(eq(marketplaceItemsTable.id, item.marketplaceItemId));
-      if (mItem && mItem.stockQuantity !== null) {
-        const newPending = Math.max(0, (mItem.pendingQuantity ?? 0) - item.quantity);
-        await db
-          .update(marketplaceItemsTable)
-          .set({ pendingQuantity: newPending })
-          .where(eq(marketplaceItemsTable.id, item.marketplaceItemId));
+  } else if (parsed.data.status === "cancelled") {
+    // Release pending marketplace quantities (only if order wasn't yet delivered)
+    if (existingOrder.status !== "delivered") {
+      for (const item of orderItems) {
+        const [mItem] = await db.select().from(marketplaceItemsTable).where(eq(marketplaceItemsTable.id, item.marketplaceItemId));
+        if (mItem && mItem.stockQuantity !== null) {
+          const newPending = Math.max(0, (mItem.pendingQuantity ?? 0) - item.quantity);
+          await db
+            .update(marketplaceItemsTable)
+            .set({ pendingQuantity: newPending })
+            .where(eq(marketplaceItemsTable.id, item.marketplaceItemId));
+        }
       }
     }
+
+    // ---- Remove this order's line items from any linked invoice ----
+    const orderTag = `[order:${order.id}]`;
+    const linkedInvoices = await db
+      .select()
+      .from(invoicesTable)
+      .where(
+        and(
+          eq(invoicesTable.propertyId, order.propertyId),
+          like(invoicesTable.notes, `%${orderTag}%`),
+          not(eq(invoicesTable.status, "paid"))
+        )
+      );
+
+    for (const inv of linkedInvoices) {
+      // Delete only the line items belonging to this order
+      await db
+        .delete(invoiceItemsTable)
+        .where(and(eq(invoiceItemsTable.invoiceId, inv.id), eq(invoiceItemsTable.orderId, order.id)));
+
+      // Strip the order tag from the invoice notes
+      const updatedNotes = (inv.notes ?? "")
+        .replace(new RegExp(`\\s*\\[order:${order.id}\\]`, "g"), "")
+        .trim();
+
+      // Count remaining items
+      const remaining = await db
+        .select({ id: invoiceItemsTable.id })
+        .from(invoiceItemsTable)
+        .where(eq(invoiceItemsTable.invoiceId, inv.id));
+
+      if (remaining.length === 0) {
+        // Invoice is now empty — delete it entirely
+        await db.delete(invoicesTable).where(eq(invoicesTable.id, inv.id));
+      } else {
+        // Still has items from other orders — update notes only
+        await db
+          .update(invoicesTable)
+          .set({ notes: updatedNotes || null })
+          .where(eq(invoicesTable.id, inv.id));
+      }
+    }
+
   } else if (parsed.data.status === "confirmed") {
     await db.insert(notificationsTable).values({
       type: "order_confirmed",
