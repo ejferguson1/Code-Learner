@@ -2132,6 +2132,82 @@ export function useGetLatestInventory<
   return { ...query, queryKey: queryOptions.queryKey };
 }
 
+// ---------------------------------------------------------------------------
+// Per-property latest inventory (current stock + thresholds merged)
+// ---------------------------------------------------------------------------
+
+export type PropertyCurrentStockItem = {
+  amenityId: number;
+  amenityName: string;
+  unit: string;
+  category: string;
+  currentQuantity: number | null;
+  minQuantity: number;
+  belowThreshold: boolean;
+};
+
+export type PropertyCurrentStock = {
+  propertyId: number;
+  propertyName: string;
+  lastChecked: string | null;
+  cleanerName: string | null;
+  items: PropertyCurrentStockItem[];
+};
+
+export const getGetPropertyCurrentStockUrl = (propertyId: number) =>
+  `/api/inventory/property/${propertyId}/latest`;
+
+export const getPropertyCurrentStock = async (
+  propertyId: number,
+  options?: RequestInit,
+): Promise<PropertyCurrentStock> =>
+  customFetch<PropertyCurrentStock>(getGetPropertyCurrentStockUrl(propertyId), {
+    ...options,
+    method: "GET",
+  });
+
+export const getGetPropertyCurrentStockQueryKey = (propertyId: number) =>
+  [`/api/inventory/property/${propertyId}/latest`] as const;
+
+export const getGetPropertyCurrentStockQueryOptions = <
+  TData = Awaited<ReturnType<typeof getPropertyCurrentStock>>,
+  TError = ErrorType<unknown>,
+>(
+  propertyId: number,
+  options?: {
+    query?: UseQueryOptions<Awaited<ReturnType<typeof getPropertyCurrentStock>>, TError, TData>;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+  const queryKey = queryOptions?.queryKey ?? getGetPropertyCurrentStockQueryKey(propertyId);
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getPropertyCurrentStock>>> = ({ signal }) =>
+    getPropertyCurrentStock(propertyId, { signal, ...requestOptions });
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!propertyId,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof getPropertyCurrentStock>>, TError, TData> & {
+    queryKey: QueryKey;
+  };
+};
+
+export function useGetPropertyCurrentStock<
+  TData = Awaited<ReturnType<typeof getPropertyCurrentStock>>,
+  TError = ErrorType<unknown>,
+>(
+  propertyId: number,
+  options?: {
+    query?: UseQueryOptions<Awaited<ReturnType<typeof getPropertyCurrentStock>>, TError, TData>;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetPropertyCurrentStockQueryOptions(propertyId, options);
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & { queryKey: QueryKey };
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
 /**
  * @summary List thresholds
  */

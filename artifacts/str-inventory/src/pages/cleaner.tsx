@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   useListProperties,
@@ -10,9 +10,10 @@ import {
   useCreateAmenity,
   useUpdateAmenity,
   useDeleteAmenity,
+  useListThresholds,
+  useGetPropertyCurrentStock,
   getListInventoryLogsQueryKey,
-  useGetLatestInventory,
-  getGetLatestInventoryQueryKey,
+  getGetPropertyCurrentStockQueryKey,
   getListPropertiesQueryKey,
   getListAmenitiesQueryKey,
 } from "@workspace/api-client-react";
@@ -314,24 +315,59 @@ function InventoryCheck() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [selectedPropertyId, setSelectedPropertyId] = useState<string>("");
-  const [cleanerName, setCleanerName] = useState("");
+  const [cleanerName, setCleanerName] = useState(() => localStorage.getItem("cleaner_name") ?? "");
   const [quantities, setQuantities] = useState<Record<number, number>>({});
   const [isSubmitted, setIsSubmitted] = useState(false);
 
   const { data: properties, isLoading: propertiesLoading } = useListProperties();
-  const { data: amenities, isLoading: amenitiesLoading } = useListAmenities();
 
-  const { data: latestInventory, isLoading: inventoryLoading } = useGetLatestInventory(
-    Number(selectedPropertyId),
-    {
-      query: {
-        enabled: !!selectedPropertyId,
-        queryKey: getGetLatestInventoryQueryKey(Number(selectedPropertyId)),
-      },
-    }
+  const propId = selectedPropertyId ? Number(selectedPropertyId) : 0;
+
+  const { data: thresholds, isLoading: thresholdsLoading } = useListThresholds(
+    { propertyId: propId },
+    { query: { enabled: !!selectedPropertyId } }
   );
 
+  const { data: currentStock, isLoading: stockLoading } = useGetPropertyCurrentStock(propId, {
+    query: { enabled: !!selectedPropertyId },
+  });
+
   const submitInventory = useSubmitInventory();
+
+  const groupedItems = useMemo(() => {
+    if (!thresholds || !currentStock) return [];
+    const stockMap = Object.fromEntries(currentStock.items.map(i => [i.amenityId, i]));
+    return thresholds.map(t => ({
+      ...t,
+      unit: stockMap[t.amenityId]?.unit ?? "",
+      category: stockMap[t.amenityId]?.category ?? "Other",
+      currentQuantity: stockMap[t.amenityId]?.currentQuantity ?? null,
+    }));
+  }, [thresholds, currentStock]);
+
+  const grouped = useMemo(() => {
+    const groups: Record<string, typeof groupedItems> = {};
+    for (const item of groupedItems) {
+      const cat = item.category;
+      if (!groups[cat]) groups[cat] = [];
+      groups[cat].push(item);
+    }
+    return groups;
+  }, [groupedItems]);
+
+  useEffect(() => {
+    if (selectedPropertyId && currentStock?.items) {
+      setQuantities(prev => {
+        const next = { ...prev };
+        for (const item of currentStock.items) {
+          if (next[item.amenityId] === undefined && item.currentQuantity !== null) {
+            next[item.amenityId] = item.currentQuantity;
+          }
+        }
+        return next;
+      });
+    }
+  }, [currentStock, selectedPropertyId]);
 
   const handlePropertyChange = (val: string) => {
     setSelectedPropertyId(val);
@@ -340,56 +376,52 @@ function InventoryCheck() {
   };
 
   const handleIncrement = (amenityId: number) => {
-    setQuantities(prev => ({ ...prev, [amenityId]: (prev[amenityId] || 0) + 1 }));
+    setQuantities(prev => ({ ...prev, [amenityId]: (prev[amenityId] ?? 0) + 1 }));
   };
 
   const handleDecrement = (amenityId: number) => {
-    setQuantities(prev => ({ ...prev, [amenityId]: Math.max(0, (prev[amenityId] || 0) - 1) }));
+    setQuantities(prev => ({ ...prev, [amenityId]: Math.max(0, (prev[amenityId] ?? 0) - 1) }));
   };
 
   const handleQuantityChange = (amenityId: number, value: string) => {
     const parsed = parseInt(value, 10);
-    if (!isNaN(parsed) && parsed >= 0) {
-      setQuantities(prev => ({ ...prev, [amenityId]: parsed }));
-    } else if (value === "") {
-      setQuantities(prev => ({ ...prev, [amenityId]: 0 }));
-    }
+    setQuantities(prev => ({ ...prev, [amenityId]: isNaN(parsed) || parsed < 0 ? 0 : parsed }));
   };
 
   const handleSubmit = () => {
     if (!selectedPropertyId) {
-      toast({ title: "Select a property", description: "Please select a property first.", variant: "destructive" });
+      toast({ title: "Select a property", variant: "destructive" });
       return;
     }
-    if (!cleanerName) {
+    if (!cleanerName.trim()) {
       toast({ title: "Name required", description: "Please enter your name.", variant: "destructive" });
       return;
     }
-    const items = Object.entries(quantities).map(([amenityId, quantity]) => ({
-      amenityId: Number(amenityId),
-      quantity,
-    }));
-    if (items.length === 0) {
-      toast({ title: "No items", description: "Please log at least one item.", variant: "destructive" });
+    if (groupedItems.length === 0) {
+      toast({ title: "No tracked items", description: "This property has no amenities set up yet.", variant: "destructive" });
       return;
     }
+    const items = groupedItems.map(t => ({
+      amenityId: t.amenityId,
+      quantity: quantities[t.amenityId] ?? 0,
+    }));
     submitInventory.mutate(
-      { data: { propertyId: Number(selectedPropertyId), cleanerName, items } },
+      { data: { propertyId: propId, cleanerName: cleanerName.trim(), items } },
       {
         onSuccess: () => {
           setIsSubmitted(true);
-          toast({ title: "Inventory submitted successfully" });
+          toast({ title: "Inventory submitted" });
           queryClient.invalidateQueries({ queryKey: getListInventoryLogsQueryKey() });
-          queryClient.invalidateQueries({ queryKey: getGetLatestInventoryQueryKey(Number(selectedPropertyId)) });
+          queryClient.invalidateQueries({ queryKey: getGetPropertyCurrentStockQueryKey(propId) });
         },
-        onError: (err) => {
-          toast({ title: "Failed to submit", description: String(err), variant: "destructive" });
+        onError: () => {
+          toast({ title: "Failed to submit", variant: "destructive" });
         },
       }
     );
   };
 
-  if (propertiesLoading || amenitiesLoading) {
+  if (propertiesLoading) {
     return (
       <div className="space-y-4">
         <Skeleton className="h-10 w-full" />
@@ -407,7 +439,7 @@ function InventoryCheck() {
         </div>
         <h2 className="text-2xl font-bold mb-2">All set!</h2>
         <p className="text-muted-foreground mb-8">
-          Inventory check submitted successfully. The property manager has been notified of any low stock items.
+          Inventory check submitted. The property manager has been notified of any low-stock items.
         </p>
         <Button
           onClick={() => {
@@ -422,6 +454,8 @@ function InventoryCheck() {
       </div>
     );
   }
+
+  const isLoading = thresholdsLoading || stockLoading;
 
   return (
     <div className="space-y-6 pb-20">
@@ -455,54 +489,70 @@ function InventoryCheck() {
 
       {selectedPropertyId && (
         <Card>
-          <CardHeader>
-            <CardTitle>Amenities</CardTitle>
-            <CardDescription>Enter the current quantity for each item.</CardDescription>
+          <CardHeader className="pb-2">
+            <CardTitle>Stock Levels</CardTitle>
+            <CardDescription>
+              {currentStock?.lastChecked
+                ? `Last updated by ${currentStock.cleanerName ?? "unknown"} — adjust quantities to reflect what's at the property now.`
+                : "No previous stock logged — enter the current quantities at the property."}
+            </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-6">
-            {inventoryLoading ? (
+          <CardContent className="space-y-5">
+            {isLoading ? (
               <div className="flex justify-center py-8">
                 <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
               </div>
-            ) : (
-              <div className="space-y-6 divide-y">
-                {amenities?.map((amenity, i) => {
-                  const currentQty =
-                    quantities[amenity.id] ??
-                    (latestInventory?.items?.find(item => item.amenityId === amenity.id)?.quantity || 0);
-
-                  if (quantities[amenity.id] === undefined && currentQty > 0) {
-                    setTimeout(() => {
-                      setQuantities(prev => ({ ...prev, [amenity.id]: currentQty }));
-                    }, 0);
-                  }
-
-                  return (
-                    <div key={amenity.id} className={`flex items-center justify-between ${i === 0 ? "" : "pt-6"}`}>
-                      <div>
-                        <p className="font-medium text-lg">{amenity.name}</p>
-                        <p className="text-sm text-muted-foreground">{amenity.category} &middot; {amenity.unit}</p>
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <Button variant="outline" size="icon" className="h-12 w-12 rounded-full" onClick={() => handleDecrement(amenity.id)}>
-                          <Minus className="h-5 w-5" />
-                        </Button>
-                        <Input
-                          type="number"
-                          inputMode="numeric"
-                          pattern="[0-9]*"
-                          value={currentQty}
-                          onChange={(e) => handleQuantityChange(amenity.id, e.target.value)}
-                          className="w-16 h-12 text-center text-lg font-bold"
-                        />
-                        <Button variant="outline" size="icon" className="h-12 w-12 rounded-full" onClick={() => handleIncrement(amenity.id)}>
-                          <Plus className="h-5 w-5" />
-                        </Button>
-                      </div>
-                    </div>
-                  );
-                })}
+            ) : groupedItems.length === 0 ? (
+              <div className="py-8 text-center text-muted-foreground text-sm">
+                No amenities are tracked for this property yet. Ask your admin to set up the inventory list.
               </div>
+            ) : (
+              Object.entries(grouped).map(([category, items]) => (
+                <div key={category}>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">{category}</p>
+                  <div className="space-y-4 divide-y">
+                    {items.map((item, i) => {
+                      const qty = quantities[item.amenityId] ?? item.currentQuantity ?? 0;
+                      const isLow = qty < item.minQuantity;
+                      return (
+                        <div key={item.amenityId} className={`flex items-center justify-between ${i === 0 ? "" : "pt-4"}`}>
+                          <div>
+                            <p className="font-medium text-base">{item.amenityName}</p>
+                            <p className="text-sm text-muted-foreground">
+                              {item.unit}
+                              {isLow && qty !== undefined && (
+                                <span className="ml-2 text-amber-600 font-medium">· below min ({item.minQuantity})</span>
+                              )}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <button
+                              className="h-11 w-11 rounded-full border flex items-center justify-center hover:bg-muted transition-colors"
+                              onClick={() => handleDecrement(item.amenityId)}
+                            >
+                              <Minus className="h-5 w-5" />
+                            </button>
+                            <Input
+                              type="number"
+                              inputMode="numeric"
+                              pattern="[0-9]*"
+                              value={qty}
+                              onChange={(e) => handleQuantityChange(item.amenityId, e.target.value)}
+                              className={`w-16 h-11 text-center text-lg font-bold ${isLow ? "border-amber-400 text-amber-700" : ""}`}
+                            />
+                            <button
+                              className="h-11 w-11 rounded-full border flex items-center justify-center hover:bg-muted transition-colors"
+                              onClick={() => handleIncrement(item.amenityId)}
+                            >
+                              <Plus className="h-5 w-5" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))
             )}
           </CardContent>
         </Card>
@@ -510,7 +560,7 @@ function InventoryCheck() {
 
       {selectedPropertyId && (
         <div className="fixed bottom-0 left-0 right-0 p-4 bg-background border-t shadow-lg md:relative md:p-0 md:bg-transparent md:border-t-0 md:shadow-none z-10">
-          <Button className="w-full h-14 text-lg" onClick={handleSubmit} disabled={submitInventory.isPending}>
+          <Button className="w-full h-14 text-lg" onClick={handleSubmit} disabled={submitInventory.isPending || isLoading}>
             {submitInventory.isPending && <Loader2 className="mr-2 h-5 w-5 animate-spin" />}
             <ClipboardCheck className="mr-2 h-5 w-5" />
             Submit Inventory

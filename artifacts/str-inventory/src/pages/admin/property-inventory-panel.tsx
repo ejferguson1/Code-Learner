@@ -1,13 +1,16 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import {
   useListAmenities,
   useListThresholds,
   useUpsertThreshold,
   useDeleteThreshold,
   useCreateAmenity,
+  useSubmitInventory,
+  useGetPropertyCurrentStock,
   getListThresholdsQueryKey,
   getGetAdminInventoryOverviewQueryKey,
   getListAmenitiesQueryKey,
+  getGetPropertyCurrentStockQueryKey,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -20,14 +23,28 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { useToast } from "@/hooks/use-toast";
 import {
   Trash2, Plus, Loader2, Package, Tag, ChevronDown, ChevronUp, Pencil, Check, X,
-  AlertTriangle, Boxes,
+  AlertTriangle, Boxes, Minus, SlidersHorizontal, Clock,
 } from "lucide-react";
+import { formatDistanceToNow } from "date-fns";
 
 const AMENITY_CATEGORIES = ["Toiletries", "Bedding", "Kitchen", "Cleaning Supplies", "Bathroom", "Laundry", "Other"];
 const AMENITY_UNITS = ["each", "pack", "bottle", "roll", "set", "bag", "box", "case", "pair"];
 
 interface PropertyInventoryPanelProps {
   property: { id: number; name: string; address: string };
+}
+
+function StockBadge({ current, min }: { current: number | null; min: number }) {
+  if (current === null) {
+    return <span className="text-xs text-muted-foreground italic">not logged</span>;
+  }
+  if (current === 0) {
+    return <span className="inline-flex items-center rounded-full bg-red-100 text-red-700 border border-red-200 px-2 py-0.5 text-xs font-semibold">0 — empty</span>;
+  }
+  if (current < min) {
+    return <span className="inline-flex items-center rounded-full bg-amber-100 text-amber-700 border border-amber-200 px-2 py-0.5 text-xs font-semibold">{current} — low</span>;
+  }
+  return <span className="inline-flex items-center rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200 px-2 py-0.5 text-xs font-semibold">{current}</span>;
 }
 
 export function PropertyInventoryPanel({ property }: PropertyInventoryPanelProps) {
@@ -39,19 +56,40 @@ export function PropertyInventoryPanel({ property }: PropertyInventoryPanelProps
     { propertyId: property.id },
     { query: { enabled: !!property } }
   );
+  const { data: currentStock, isLoading: stockLoading } = useGetPropertyCurrentStock(property.id, {
+    query: { enabled: !!property },
+  });
 
   const upsertThreshold = useUpsertThreshold();
   const deleteThreshold = useDeleteThreshold();
   const createAmenity = useCreateAmenity();
+  const submitInventory = useSubmitInventory();
 
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string } | null>(null);
   const [editingThreshold, setEditingThreshold] = useState<{ id: number; value: string } | null>(null);
   const [showAddNew, setShowAddNew] = useState(false);
   const [showCreateAmenity, setShowCreateAmenity] = useState(false);
+  const [showAdjust, setShowAdjust] = useState(false);
+  const [adjustQtys, setAdjustQtys] = useState<Record<number, number>>({});
 
   const [selectedAmenityId, setSelectedAmenityId] = useState<string>("");
   const [newThreshold, setNewThreshold] = useState("2");
   const [newAmenity, setNewAmenity] = useState({ name: "", unit: "each", category: "Other" });
+
+  const stockMap = useMemo(
+    () => Object.fromEntries((currentStock?.items ?? []).map(i => [i.amenityId, i.currentQuantity])),
+    [currentStock]
+  );
+
+  useEffect(() => {
+    if (showAdjust && currentStock?.items) {
+      const init: Record<number, number> = {};
+      for (const item of currentStock.items) {
+        init[item.amenityId] = item.currentQuantity ?? 0;
+      }
+      setAdjustQtys(init);
+    }
+  }, [showAdjust, currentStock]);
 
   const assignedIds = useMemo(() => new Set((thresholds ?? []).map(t => t.amenityId)), [thresholds]);
 
@@ -80,6 +118,7 @@ export function PropertyInventoryPanel({ property }: PropertyInventoryPanelProps
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: getListThresholdsQueryKey({ propertyId: property.id }) });
     queryClient.invalidateQueries({ queryKey: getGetAdminInventoryOverviewQueryKey() });
+    queryClient.invalidateQueries({ queryKey: getGetPropertyCurrentStockQueryKey(property.id) });
   };
 
   const handleAddAmenity = () => {
@@ -155,17 +194,44 @@ export function PropertyInventoryPanel({ property }: PropertyInventoryPanelProps
     });
   };
 
-  const isLoading = amenitiesLoading || thresholdsLoading;
+  const handleSaveAdjustments = () => {
+    const items = Object.entries(adjustQtys).map(([id, qty]) => ({
+      amenityId: Number(id),
+      quantity: qty,
+    }));
+    if (items.length === 0) return;
+
+    submitInventory.mutate(
+      { data: { propertyId: property.id, cleanerName: "Admin", items } },
+      {
+        onSuccess: () => {
+          invalidate();
+          setShowAdjust(false);
+          toast({ title: "Stock updated", description: "Inventory adjusted successfully." });
+        },
+        onError: () => toast({ title: "Failed to save adjustments", variant: "destructive" }),
+      }
+    );
+  };
+
+  const isLoading = amenitiesLoading || thresholdsLoading || stockLoading;
   const total = thresholds?.length ?? 0;
 
   return (
     <>
       <div className="bg-muted/30 border-t px-6 py-5 space-y-4">
         {/* Header row */}
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between flex-wrap gap-2">
           <div>
             <p className="text-sm font-semibold text-foreground">Inventory List — {property.name}</p>
             <p className="text-xs text-muted-foreground mt-0.5">{property.address} · {total} item{total !== 1 ? "s" : ""} tracked</p>
+            {currentStock?.lastChecked && (
+              <p className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5">
+                <Clock className="h-3 w-3" />
+                Last updated {formatDistanceToNow(new Date(currentStock.lastChecked), { addSuffix: true })}
+                {currentStock.cleanerName ? ` by ${currentStock.cleanerName}` : ""}
+              </p>
+            )}
           </div>
         </div>
 
@@ -195,6 +261,7 @@ export function PropertyInventoryPanel({ property }: PropertyInventoryPanelProps
                   {items.map(t => {
                     const amenity = amenityMap[t.amenityId];
                     const isEditing = editingThreshold?.id === t.id;
+                    const currentQty = stockMap[t.amenityId] ?? null;
                     return (
                       <div
                         key={t.id}
@@ -204,50 +271,42 @@ export function PropertyInventoryPanel({ property }: PropertyInventoryPanelProps
                           <p className="text-sm font-medium truncate leading-tight">{t.amenityName}</p>
                           <p className="text-[11px] text-muted-foreground">{amenity?.unit ?? ""}</p>
                         </div>
-                        <div className="flex items-center gap-1 flex-shrink-0">
-                          <span className="text-[11px] text-muted-foreground">min:</span>
-                          {isEditing ? (
-                            <div className="flex items-center gap-0.5">
-                              <Input
-                                type="number"
-                                min="0"
-                                value={editingThreshold.value}
-                                onChange={e => setEditingThreshold({ id: t.id, value: e.target.value })}
-                                className="h-6 w-14 text-center text-xs px-1"
-                                autoFocus
-                                onKeyDown={e => {
-                                  if (e.key === "Enter") handleUpdateThreshold(t.id);
-                                  if (e.key === "Escape") setEditingThreshold(null);
-                                }}
-                              />
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                className="h-6 w-6 text-emerald-600 hover:text-emerald-700"
-                                onClick={() => handleUpdateThreshold(t.id)}
-                                disabled={upsertThreshold.isPending}
+                        <div className="flex flex-col items-end gap-0.5 flex-shrink-0">
+                          <StockBadge current={currentQty} min={t.minQuantity} />
+                          <div className="flex items-center gap-0.5">
+                            <span className="text-[10px] text-muted-foreground">min:</span>
+                            {isEditing ? (
+                              <div className="flex items-center gap-0.5">
+                                <Input
+                                  type="number"
+                                  min="0"
+                                  value={editingThreshold.value}
+                                  onChange={e => setEditingThreshold({ id: t.id, value: e.target.value })}
+                                  className="h-5 w-12 text-center text-[11px] px-1"
+                                  autoFocus
+                                  onKeyDown={e => {
+                                    if (e.key === "Enter") handleUpdateThreshold(t.id);
+                                    if (e.key === "Escape") setEditingThreshold(null);
+                                  }}
+                                />
+                                <Button size="icon" variant="ghost" className="h-5 w-5 text-emerald-600" onClick={() => handleUpdateThreshold(t.id)} disabled={upsertThreshold.isPending}>
+                                  {upsertThreshold.isPending ? <Loader2 className="h-2.5 w-2.5 animate-spin" /> : <Check className="h-2.5 w-2.5" />}
+                                </Button>
+                                <Button size="icon" variant="ghost" className="h-5 w-5 text-muted-foreground" onClick={() => setEditingThreshold(null)}>
+                                  <X className="h-2.5 w-2.5" />
+                                </Button>
+                              </div>
+                            ) : (
+                              <button
+                                onClick={() => setEditingThreshold({ id: t.id, value: String(t.minQuantity) })}
+                                className="flex items-center gap-0.5 text-[11px] font-medium rounded px-1 py-0 hover:bg-muted transition-colors"
+                                title="Click to edit minimum"
                               >
-                                {upsertThreshold.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />}
-                              </Button>
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                className="h-6 w-6 text-muted-foreground"
-                                onClick={() => setEditingThreshold(null)}
-                              >
-                                <X className="h-3 w-3" />
-                              </Button>
-                            </div>
-                          ) : (
-                            <button
-                              onClick={() => setEditingThreshold({ id: t.id, value: String(t.minQuantity) })}
-                              className="flex items-center gap-0.5 text-sm font-semibold rounded px-1.5 py-0.5 hover:bg-muted transition-colors"
-                              title="Click to edit"
-                            >
-                              {t.minQuantity}
-                              <Pencil className="h-2.5 w-2.5 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
-                            </button>
-                          )}
+                                {t.minQuantity}
+                                <Pencil className="h-2 w-2 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
+                              </button>
+                            )}
+                          </div>
                         </div>
                         <Button
                           variant="ghost"
@@ -266,11 +325,93 @@ export function PropertyInventoryPanel({ property }: PropertyInventoryPanelProps
           </div>
         )}
 
+        {/* Adjust Stock section */}
+        {total > 0 && (
+          <div className="border rounded-lg overflow-hidden bg-background">
+            <button
+              onClick={() => {
+                setShowAdjust(v => !v);
+                setShowAddNew(false);
+                setShowCreateAmenity(false);
+              }}
+              className="w-full flex items-center justify-between px-3 py-2 hover:bg-muted/60 transition-colors text-sm font-medium"
+            >
+              <span className="flex items-center gap-1.5 text-blue-600">
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+                Adjust Stock
+              </span>
+              {showAdjust ? <ChevronUp className="h-3.5 w-3.5 text-muted-foreground" /> : <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />}
+            </button>
+
+            {showAdjust && (
+              <div className="px-3 pb-3 pt-2 space-y-3 border-t">
+                <p className="text-xs text-muted-foreground">Update the current on-hand quantity for each item.</p>
+                <div className="space-y-2">
+                  {(thresholds ?? []).map(t => {
+                    const amenity = amenityMap[t.amenityId];
+                    const qty = adjustQtys[t.amenityId] ?? 0;
+                    return (
+                      <div key={t.id} className="flex items-center justify-between gap-2 py-1">
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-medium truncate">{t.amenityName}</p>
+                          <p className="text-[11px] text-muted-foreground">{amenity?.unit ?? ""} · min {t.minQuantity}</p>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <Button
+                            variant="outline"
+                            size="icon"
+                            className="h-7 w-7"
+                            onClick={() => setAdjustQtys(prev => ({ ...prev, [t.amenityId]: Math.max(0, (prev[t.amenityId] ?? 0) - 1) }))}
+                          >
+                            <Minus className="h-3 w-3" />
+                          </Button>
+                          <Input
+                            type="number"
+                            min="0"
+                            value={qty}
+                            onChange={e => {
+                              const v = parseInt(e.target.value);
+                              setAdjustQtys(prev => ({ ...prev, [t.amenityId]: isNaN(v) ? 0 : Math.max(0, v) }));
+                            }}
+                            className="h-7 w-14 text-center text-sm font-semibold px-1"
+                          />
+                          <Button
+                            variant="outline"
+                            size="icon"
+                            className="h-7 w-7"
+                            onClick={() => setAdjustQtys(prev => ({ ...prev, [t.amenityId]: (prev[t.amenityId] ?? 0) + 1 }))}
+                          >
+                            <Plus className="h-3 w-3" />
+                          </Button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="flex gap-2 pt-1">
+                  <Button
+                    size="sm"
+                    onClick={handleSaveAdjustments}
+                    disabled={submitInventory.isPending}
+                    className="flex-1 h-8 gap-1"
+                  >
+                    {submitInventory.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+                    Save Adjustments
+                  </Button>
+                  <Button size="sm" variant="outline" className="h-8" onClick={() => setShowAdjust(false)}>
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Action row — add from list + create new */}
         <div className="flex flex-wrap gap-2 pt-1">
           <div className="flex-1 min-w-0 border rounded-lg overflow-hidden bg-background">
             <button
-              onClick={() => { setShowAddNew(v => !v); setShowCreateAmenity(false); }}
+              onClick={() => { setShowAddNew(v => !v); setShowCreateAmenity(false); setShowAdjust(false); }}
               className="w-full flex items-center justify-between px-3 py-2 hover:bg-muted/60 transition-colors text-sm font-medium"
             >
               <span className="flex items-center gap-1.5 text-primary">
@@ -333,7 +474,7 @@ export function PropertyInventoryPanel({ property }: PropertyInventoryPanelProps
 
           <div className="flex-1 min-w-0 border rounded-lg overflow-hidden bg-background">
             <button
-              onClick={() => { setShowCreateAmenity(v => !v); setShowAddNew(false); }}
+              onClick={() => { setShowCreateAmenity(v => !v); setShowAddNew(false); setShowAdjust(false); }}
               className="w-full flex items-center justify-between px-3 py-2 hover:bg-muted/60 transition-colors text-sm font-medium"
             >
               <span className="flex items-center gap-1.5 text-violet-600">

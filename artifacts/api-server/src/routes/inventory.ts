@@ -153,6 +153,62 @@ router.post("/inventory", async (req, res): Promise<void> => {
   });
 });
 
+router.get("/inventory/property/:propertyId/latest", async (req, res): Promise<void> => {
+  const propertyId = parseInt(req.params.propertyId);
+  if (isNaN(propertyId)) {
+    res.status(400).json({ error: "Invalid property ID" });
+    return;
+  }
+
+  const [property] = await db.select().from(propertiesTable).where(eq(propertiesTable.id, propertyId));
+  if (!property) {
+    res.status(404).json({ error: "Property not found" });
+    return;
+  }
+
+  const thresholds = await db.select().from(thresholdsTable).where(eq(thresholdsTable.propertyId, propertyId));
+  const allAmenities = await db.select().from(amenitiesTable);
+
+  const [latestLog] = await db
+    .select()
+    .from(inventoryLogsTable)
+    .where(eq(inventoryLogsTable.propertyId, propertyId))
+    .orderBy(desc(inventoryLogsTable.submittedAt))
+    .limit(1);
+
+  let latestItems: { amenityId: number; quantity: number }[] = [];
+  if (latestLog) {
+    latestItems = await db
+      .select({ amenityId: inventoryLogItemsTable.amenityId, quantity: inventoryLogItemsTable.quantity })
+      .from(inventoryLogItemsTable)
+      .where(eq(inventoryLogItemsTable.logId, latestLog.id));
+  }
+
+  const latestMap = Object.fromEntries(latestItems.map(i => [i.amenityId, i.quantity]));
+
+  const items = thresholds.map(t => {
+    const amenity = allAmenities.find(a => a.id === t.amenityId);
+    const currentQuantity = latestMap[t.amenityId] ?? null;
+    return {
+      amenityId: t.amenityId,
+      amenityName: amenity?.name ?? "",
+      unit: amenity?.unit ?? "",
+      category: amenity?.category ?? "Other",
+      currentQuantity,
+      minQuantity: t.minQuantity,
+      belowThreshold: currentQuantity !== null ? currentQuantity < t.minQuantity : false,
+    };
+  });
+
+  res.json({
+    propertyId: property.id,
+    propertyName: property.name,
+    lastChecked: latestLog?.submittedAt ?? null,
+    cleanerName: latestLog?.cleanerName ?? null,
+    items,
+  });
+});
+
 router.get("/inventory/latest", async (_req, res): Promise<void> => {
   const properties = await db.select().from(propertiesTable);
   const amenities = await db.select().from(amenitiesTable);
