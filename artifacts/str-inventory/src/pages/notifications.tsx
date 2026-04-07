@@ -75,10 +75,15 @@ function RestockDetailDialog({
     onClose();
   };
 
+  const markRead = useMarkNotificationRead();
+
   const handleDecline = () => {
     if (!notif.invoiceId) return;
     declineInvoice.mutate({ id: notif.invoiceId }, {
       onSuccess: () => {
+        // Mark notification as read so it disappears from manager's view
+        // (invoice record stays on admin side as "rejected")
+        if (notif.id) markRead.mutate({ id: notif.id });
         invalidate();
         handleClose();
         toast({ title: "Declined", description: "Got it — you'll handle this one yourself." });
@@ -155,25 +160,33 @@ function RestockDetailDialog({
             )}
 
             {invoice ? (
-              <div className="rounded-lg border bg-muted/20 divide-y">
-                {invoice.items.map((item: any, i: number) => (
-                  <div key={i} className="flex items-center justify-between px-3 py-2.5 text-sm">
-                    <div className="flex items-center gap-2">
-                      <ShoppingCart className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0" />
-                      <span className="font-medium">{item.amenityName}</span>
+              <div className="rounded-lg border overflow-hidden divide-y">
+                {invoice.items.map((item: any, i: number) => {
+                  const unitPrice = parseFloat(item.unitPrice ?? 0);
+                  const lineTotal = unitPrice > 0 ? unitPrice * item.qty : null;
+                  return (
+                    <div key={i} className="flex items-center justify-between px-3 py-2.5 bg-card text-sm">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Package className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0" />
+                        <div className="min-w-0">
+                          <p className="font-medium truncate">{item.amenityName}</p>
+                          <p className="text-[11px] text-muted-foreground">
+                            Qty: {item.qty}{unitPrice > 0 ? ` · $${unitPrice.toFixed(2)} ea` : ""}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="font-semibold text-sm flex-shrink-0 ml-3">
+                        {lineTotal !== null ? `$${lineTotal.toFixed(2)}` : "—"}
+                      </span>
                     </div>
-                    <div className="flex items-center gap-3 text-muted-foreground text-xs">
-                      <span>Qty: {item.qty}</span>
-                      {item.unitPrice > 0 && <span>${item.unitPrice.toFixed(2)} ea</span>}
-                    </div>
-                  </div>
-                ))}
-                {invoice.subtotal > 0 && (
-                  <div className="flex items-center justify-between px-3 py-2.5 bg-muted/30 rounded-b-lg">
-                    <span className="text-xs text-muted-foreground font-medium">Estimated total</span>
-                    <span className="font-bold text-sm">${invoice.subtotal.toFixed(2)}</span>
-                  </div>
-                )}
+                  );
+                })}
+                <div className="flex items-center justify-between px-3 py-2.5 bg-muted/40">
+                  <span className="text-xs font-medium text-muted-foreground">Estimated total</span>
+                  <span className="font-bold text-sm">
+                    {invoice.subtotal > 0 ? `$${parseFloat(invoice.subtotal).toFixed(2)}` : "—"}
+                  </span>
+                </div>
               </div>
             ) : (
               <div className="rounded-lg border bg-muted/20 px-3 py-2.5">
