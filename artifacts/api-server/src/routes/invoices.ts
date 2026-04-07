@@ -1,9 +1,9 @@
 import { Router } from "express";
-import { eq, desc, sql } from "drizzle-orm";
+import { eq, desc, sql, like } from "drizzle-orm";
 import {
   db, invoicesTable, invoiceItemsTable, propertiesTable,
   marketplaceItemsTable, notificationsTable, thresholdsTable, amenitiesTable,
-  inventoryLogsTable, inventoryLogItemsTable,
+  inventoryLogsTable, inventoryLogItemsTable, ordersTable,
 } from "@workspace/db";
 import { z } from "zod";
 
@@ -286,6 +286,16 @@ router.patch("/admin/invoices/:id", async (req, res): Promise<void> => {
         message: `Restock for ${prop.name} marked as paid. Inventory updated: ${itemNames}`,
         propertyId: invoice.propertyId,
       });
+    }
+
+    // If this invoice was auto-created from a direct order, mark that order as delivered
+    const orderLinkMatch = invoice.notes?.match(/\[order:(\d+)\]/);
+    if (orderLinkMatch) {
+      const linkedOrderId = parseInt(orderLinkMatch[1]);
+      await db
+        .update(ordersTable)
+        .set({ status: "delivered" })
+        .where(eq(ordersTable.id, linkedOrderId));
     }
   }
 

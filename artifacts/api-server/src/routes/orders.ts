@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { eq, sql } from "drizzle-orm";
+import { eq, sql, like } from "drizzle-orm";
 import {
   db,
   ordersTable,
@@ -10,6 +10,8 @@ import {
   inventoryLogsTable,
   inventoryLogItemsTable,
   amenitiesTable,
+  invoicesTable,
+  invoiceItemsTable,
 } from "@workspace/db";
 import {
   ListOrdersQueryParams,
@@ -158,6 +160,24 @@ router.post("/orders", async (req, res): Promise<void> => {
     }
   }
 
+  // Auto-create a linked invoice (approved = manager already purchased) so admin can track it
+  const [linkedInvoice] = await db.insert(invoicesTable).values({
+    propertyId: parsed.data.propertyId,
+    managerEmail: property.managerEmail ?? null,
+    status: "approved",
+    notes: `[order:${order.id}]`,
+  }).returning();
+
+  await db.insert(invoiceItemsTable).values(
+    itemsWithPrices.map(i => ({
+      invoiceId: linkedInvoice.id,
+      amenityName: i.itemName,
+      marketplaceItemId: i.marketplaceItemId,
+      qty: i.quantity,
+      unitPrice: String(i.unitPrice),
+    }))
+  );
+
   const itemNames = itemsWithPrices.map(i => i.itemName).join(", ");
   await db.insert(notificationsTable).values({
     type: "order_placed",
@@ -204,15 +224,25 @@ router.patch("/orders/:id/status", async (req, res): Promise<void> => {
     .where(eq(orderItemsTable.orderId, order.id));
 
   if (parsed.data.status === "delivered") {
-    for (const item of orderItems) {
-      const [mItem] = await db.select().from(marketplaceItemsTable).where(eq(marketplaceItemsTable.id, item.marketplaceItemId));
-      if (mItem && mItem.stockQuantity !== null) {
-        const newPending = Math.max(0, (mItem.pendingQuantity ?? 0) - item.quantity);
-        const newStock = Math.max(0, mItem.stockQuantity - item.quantity);
-        await db
-          .update(marketplaceItemsTable)
-          .set({ pendingQuantity: newPending, stockQuantity: newStock })
-          .where(eq(marketplaceItemsTable.id, item.marketplaceItemId));
+    // Check if a linked invoice is already paid — if so, skip stock deduction (invoice paid already handled it)
+    const [linkedPaidInvoice] = await db
+      .select({ id: invoicesTable.id })
+      .from(invoicesTable)
+      .where(like(invoicesTable.notes, `[order:${order.id}]`))
+      .limit(1);
+    const invoiceAlreadyPaid = linkedPaidInvoice !== undefined;
+
+    if (!invoiceAlreadyPaid) {
+      for (const item of orderItems) {
+        const [mItem] = await db.select().from(marketplaceItemsTable).where(eq(marketplaceItemsTable.id, item.marketplaceItemId));
+        if (mItem && mItem.stockQuantity !== null) {
+          const newPending = Math.max(0, (mItem.pendingQuantity ?? 0) - item.quantity);
+          const newStock = Math.max(0, mItem.stockQuantity - item.quantity);
+          await db
+            .update(marketplaceItemsTable)
+            .set({ pendingQuantity: newPending, stockQuantity: newStock })
+            .where(eq(marketplaceItemsTable.id, item.marketplaceItemId));
+        }
       }
     }
 
