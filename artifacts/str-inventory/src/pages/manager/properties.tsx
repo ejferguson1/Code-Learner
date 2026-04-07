@@ -4,24 +4,228 @@ import {
   useCreateProperty,
   useDeleteProperty,
   useListInventoryLogs,
+  useListAmenities,
+  useListThresholds,
+  useUpsertThreshold,
+  useDeleteThreshold,
   getListPropertiesQueryKey,
   getGetDashboardSummaryQueryKey,
+  getListThresholdsQueryKey,
 } from "@workspace/api-client-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
-  Plus, Trash2, ExternalLink, Loader2, Building2,
-  MapPin, User, CalendarDays, ClipboardList,
+  Plus, Trash2, Loader2, Building2,
+  MapPin, User, CalendarDays, ClipboardList, Settings2,
 } from "lucide-react";
-import { Link } from "wouter";
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
+
+// ─── Customize Sheet ────────────────────────────────────────────────────────
+
+function CustomizeSheet({
+  property,
+  open,
+  onClose,
+}: {
+  property: { id: number; name: string } | null;
+  open: boolean;
+  onClose: () => void;
+}) {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+
+  const { data: amenities, isLoading: amenitiesLoading } = useListAmenities({
+    query: { enabled: open },
+  });
+
+  const { data: thresholds, isLoading: thresholdsLoading } = useListThresholds(
+    { propertyId: property?.id ?? 0 },
+    { query: { enabled: open && !!property } }
+  );
+
+  const upsertThreshold = useUpsertThreshold();
+  const deleteThreshold = useDeleteThreshold();
+
+  // Local state for threshold values being edited (amenityId → string value)
+  const [pendingValues, setPendingValues] = useState<Record<number, string>>({});
+
+  // Map amenityId → threshold
+  const thresholdMap = useMemo(
+    () => new Map((thresholds ?? []).map((t) => [t.amenityId, t])),
+    [thresholds]
+  );
+
+  const invalidate = () => {
+    queryClient.invalidateQueries({ queryKey: getListThresholdsQueryKey({ propertyId: property?.id }) });
+  };
+
+  const handleToggle = (amenityId: number, enabled: boolean) => {
+    if (!property) return;
+    if (enabled) {
+      // Add to tracking with minQuantity=0
+      upsertThreshold.mutate(
+        { data: { propertyId: property.id, amenityId, minQuantity: 0 } },
+        {
+          onSuccess: () => {
+            invalidate();
+            setPendingValues((p) => ({ ...p, [amenityId]: "0" }));
+          },
+          onError: () => toast({ title: "Failed to add item", variant: "destructive" }),
+        }
+      );
+    } else {
+      const t = thresholdMap.get(amenityId);
+      if (!t) return;
+      deleteThreshold.mutate(
+        { id: t.id },
+        {
+          onSuccess: () => {
+            invalidate();
+            setPendingValues((p) => { const n = { ...p }; delete n[amenityId]; return n; });
+          },
+          onError: () => toast({ title: "Failed to remove item", variant: "destructive" }),
+        }
+      );
+    }
+  };
+
+  const handleThresholdSave = (amenityId: number) => {
+    if (!property) return;
+    const raw = pendingValues[amenityId];
+    const val = parseInt(raw ?? "", 10);
+    if (isNaN(val) || val < 0) {
+      toast({ title: "Enter a valid minimum (0 or more)", variant: "destructive" });
+      return;
+    }
+    upsertThreshold.mutate(
+      { data: { propertyId: property.id, amenityId, minQuantity: val } },
+      {
+        onSuccess: () => { invalidate(); toast({ title: "Threshold updated" }); },
+        onError: () => toast({ title: "Failed to update threshold", variant: "destructive" }),
+      }
+    );
+  };
+
+  const getDisplayValue = (amenityId: number) => {
+    if (amenityId in pendingValues) return pendingValues[amenityId];
+    const t = thresholdMap.get(amenityId);
+    return t ? String(t.minQuantity) : "0";
+  };
+
+  const loading = amenitiesLoading || thresholdsLoading;
+
+  // Group amenities: tracked first, then untracked
+  const tracked = (amenities ?? []).filter((a) => thresholdMap.has(a.id));
+  const untracked = (amenities ?? []).filter((a) => !thresholdMap.has(a.id));
+
+  return (
+    <Sheet open={open} onOpenChange={(v) => !v && onClose()}>
+      <SheetContent side="right" className="w-full sm:max-w-lg overflow-y-auto">
+        <SheetHeader className="mb-4">
+          <SheetTitle className="flex items-center gap-2">
+            <Settings2 className="h-4 w-4" />
+            Customize — {property?.name}
+          </SheetTitle>
+          <SheetDescription>
+            Choose which items to track and set minimum stock thresholds for this property.
+          </SheetDescription>
+        </SheetHeader>
+
+        {loading ? (
+          <div className="space-y-3">
+            {[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-14 w-full" />)}
+          </div>
+        ) : !amenities?.length ? (
+          <div className="py-10 text-center text-muted-foreground text-sm">
+            No amenities in the global catalog yet. Ask your admin to add items.
+          </div>
+        ) : (
+          <div className="space-y-5">
+            {/* Tracked items */}
+            {tracked.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide px-0.5">
+                  Tracked ({tracked.length})
+                </p>
+                <div className="divide-y border rounded-lg">
+                  {tracked.map((amenity) => (
+                    <div key={amenity.id} className="flex items-center gap-3 px-3 py-2.5">
+                      <Switch
+                        checked={true}
+                        onCheckedChange={(v) => handleToggle(amenity.id, v)}
+                        disabled={upsertThreshold.isPending || deleteThreshold.isPending}
+                      />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium leading-tight">{amenity.name}</p>
+                        <p className="text-xs text-muted-foreground">{amenity.unit} · {amenity.category}</p>
+                      </div>
+                      <div className="flex items-center gap-1.5 flex-shrink-0">
+                        <span className="text-xs text-muted-foreground whitespace-nowrap">Min:</span>
+                        <Input
+                          type="number"
+                          min="0"
+                          className="h-7 w-16 text-center text-sm px-1"
+                          value={getDisplayValue(amenity.id)}
+                          onChange={(e) =>
+                            setPendingValues((p) => ({ ...p, [amenity.id]: e.target.value }))
+                          }
+                          onBlur={() => handleThresholdSave(amenity.id)}
+                          onKeyDown={(e) => e.key === "Enter" && handleThresholdSave(amenity.id)}
+                        />
+                        <span className="text-xs text-muted-foreground">{amenity.unit}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Untracked items */}
+            {untracked.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide px-0.5">
+                  Not Tracked ({untracked.length})
+                </p>
+                <div className="divide-y border rounded-lg">
+                  {untracked.map((amenity) => (
+                    <div key={amenity.id} className="flex items-center gap-3 px-3 py-2.5 opacity-60">
+                      <Switch
+                        checked={false}
+                        onCheckedChange={(v) => handleToggle(amenity.id, v)}
+                        disabled={upsertThreshold.isPending || deleteThreshold.isPending}
+                      />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium leading-tight">{amenity.name}</p>
+                        <p className="text-xs text-muted-foreground">{amenity.unit} · {amenity.category}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {tracked.length === 0 && untracked.length > 0 && (
+              <p className="text-xs text-muted-foreground text-center pt-1">
+                Toggle items on to start tracking them for this property.
+              </p>
+            )}
+          </div>
+        )}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+// ─── Main Page ───────────────────────────────────────────────────────────────
 
 export default function PropertiesAndInventory() {
   const { toast } = useToast();
@@ -41,9 +245,12 @@ export default function PropertiesAndInventory() {
     managerEmail: "",
   });
 
+  // Customize sheet state
+  const [customizingProperty, setCustomizingProperty] = useState<{ id: number; name: string } | null>(null);
+
   // Latest log per property (keyed by propertyId)
   const latestLogByProperty = useMemo(() => {
-    const map = new Map<number, (typeof allLogs extends (infer T)[] | undefined ? T : never)>();
+    const map = new Map<number, NonNullable<typeof allLogs>[number]>();
     for (const log of allLogs ?? []) {
       const existing = map.get(log.propertyId);
       if (!existing || new Date(log.submittedAt) > new Date(existing.submittedAt)) {
@@ -204,12 +411,15 @@ export default function PropertiesAndInventory() {
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5 flex-shrink-0">
-                    <Link href={`/manager/properties/${property.id}`}>
-                      <Button variant="outline" size="sm" className="gap-1.5 text-xs h-8">
-                        <ExternalLink className="h-3.5 w-3.5" />
-                        Details
-                      </Button>
-                    </Link>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="gap-1.5 text-xs h-8"
+                      onClick={() => setCustomizingProperty({ id: property.id, name: property.name })}
+                    >
+                      <Settings2 className="h-3.5 w-3.5" />
+                      Customize
+                    </Button>
                     <Button
                       variant="ghost"
                       size="icon"
@@ -281,6 +491,13 @@ export default function PropertiesAndInventory() {
           })}
         </div>
       )}
+
+      {/* Customize sheet — rendered once, driven by state */}
+      <CustomizeSheet
+        property={customizingProperty}
+        open={!!customizingProperty}
+        onClose={() => setCustomizingProperty(null)}
+      />
     </div>
   );
 }
