@@ -1,6 +1,5 @@
 import { Router } from "express";
-import { db } from "../db";
-import { invoicesTable, invoiceItemsTable } from "@workspace/db";
+import { db, invoicesTable, invoiceItemsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { getStripeClient, isStripeConfigured } from "../stripeClient";
 import { logger } from "../lib/logger";

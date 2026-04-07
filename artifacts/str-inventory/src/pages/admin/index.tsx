@@ -4,6 +4,7 @@ import { PropertyInventoryPanel } from "./property-inventory-panel";
 import { SendRestockDialog } from "./send-restock-dialog";
 import { InvoicesTab } from "./invoices-tab";
 import { PaymentsTab } from "./payments-tab";
+import { OrdersTab } from "./orders-tab";
 import {
   useGetMe,
   useLogout,
@@ -1696,6 +1697,10 @@ export default function AdminDashboard() {
                 <Users className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                 Team
               </TabsTrigger>
+              <TabsTrigger value="orders" className="gap-1.5 text-xs sm:text-sm px-2.5 sm:px-4 whitespace-nowrap">
+                <Package className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                Orders
+              </TabsTrigger>
               <TabsTrigger value="invoices" className="gap-1.5 text-xs sm:text-sm px-2.5 sm:px-4 whitespace-nowrap">
                 <Receipt className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                 Invoices
@@ -1733,6 +1738,10 @@ export default function AdminDashboard() {
 
           <TabsContent value="team" className="mt-6">
             <TeamTab enabled={!!me?.authenticated} />
+          </TabsContent>
+
+          <TabsContent value="orders" className="mt-6">
+            <OrdersTab enabled={!!me?.authenticated} />
           </TabsContent>
 
           <TabsContent value="invoices" className="mt-6">
