@@ -3,6 +3,7 @@ import { eq, desc, sql } from "drizzle-orm";
 import {
   db, invoicesTable, invoiceItemsTable, propertiesTable,
   marketplaceItemsTable, notificationsTable, thresholdsTable, amenitiesTable,
+  inventoryLogsTable, inventoryLogItemsTable,
 } from "@workspace/db";
 import { z } from "zod";
 
@@ -199,6 +200,95 @@ router.patch("/admin/invoices/:id", async (req, res): Promise<void> => {
   }
 
   const [prop] = await db.select().from(propertiesTable).where(eq(propertiesTable.id, invoice.propertyId));
+
+  // When invoice is marked paid: deduct warehouse stock + update property inventory
+  if (body.data.status === "paid") {
+    const invoiceItems = await db
+      .select()
+      .from(invoiceItemsTable)
+      .where(eq(invoiceItemsTable.invoiceId, id));
+
+    const deliveryItems: Array<{ amenityId: number; quantity: number }> = [];
+
+    for (const item of invoiceItems) {
+      if (!item.marketplaceItemId) continue;
+      const [mItem] = await db.select().from(marketplaceItemsTable).where(eq(marketplaceItemsTable.id, item.marketplaceItemId));
+      if (!mItem) continue;
+
+      // Deduct from warehouse stock
+      if (mItem.stockQuantity !== null) {
+        const newStock = Math.max(0, mItem.stockQuantity - item.qty);
+        const newPending = Math.max(0, (mItem.pendingQuantity ?? 0) - item.qty);
+        await db
+          .update(marketplaceItemsTable)
+          .set({ stockQuantity: newStock, pendingQuantity: newPending })
+          .where(eq(marketplaceItemsTable.id, item.marketplaceItemId));
+      }
+
+      // Map marketplace item → amenity for inventory log
+      if (mItem.amenityId) {
+        deliveryItems.push({ amenityId: mItem.amenityId, quantity: item.qty });
+      }
+    }
+
+    // Log delivery to property inventory
+    if (deliveryItems.length > 0 && prop) {
+      const [latestLog] = await db
+        .select()
+        .from(inventoryLogsTable)
+        .where(eq(inventoryLogsTable.propertyId, invoice.propertyId))
+        .orderBy(sql`submitted_at DESC`)
+        .limit(1);
+
+      const currentInventory: Record<number, number> = {};
+      if (latestLog) {
+        const currentItems = await db
+          .select()
+          .from(inventoryLogItemsTable)
+          .where(eq(inventoryLogItemsTable.logId, latestLog.id));
+        for (const ci of currentItems) {
+          currentInventory[ci.amenityId] = ci.quantity;
+        }
+      }
+
+      const allAmenityIds = new Set([
+        ...Object.keys(currentInventory).map(Number),
+        ...deliveryItems.map(d => d.amenityId),
+      ]);
+
+      const mergedItems: Array<{ amenityId: number; quantity: number }> = [];
+      for (const amenityId of allAmenityIds) {
+        const existing = currentInventory[amenityId] ?? 0;
+        const delivered = deliveryItems.find(d => d.amenityId === amenityId)?.quantity ?? 0;
+        mergedItems.push({ amenityId, quantity: existing + delivered });
+      }
+
+      const allAmenities = await db.select().from(amenitiesTable);
+      const itemNames = deliveryItems
+        .map(d => {
+          const a = allAmenities.find(a => a.id === d.amenityId);
+          return a ? `${d.quantity}× ${a.name}` : null;
+        })
+        .filter(Boolean)
+        .join(", ");
+
+      const [newLog] = await db
+        .insert(inventoryLogsTable)
+        .values({ propertyId: invoice.propertyId, cleanerName: `Restock (Invoice #${id})` })
+        .returning();
+
+      await db.insert(inventoryLogItemsTable).values(
+        mergedItems.map(i => ({ logId: newLog.id, amenityId: i.amenityId, quantity: i.quantity }))
+      );
+
+      await db.insert(notificationsTable).values({
+        type: "order_delivered",
+        message: `Restock for ${prop.name} marked as paid. Inventory updated: ${itemNames}`,
+        propertyId: invoice.propertyId,
+      });
+    }
+  }
+
   res.json(await buildInvoiceResponse(invoice, prop?.name ?? ""));
 });
 

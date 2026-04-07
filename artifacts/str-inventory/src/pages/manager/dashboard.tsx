@@ -1,16 +1,24 @@
 import { useState } from "react";
-import { useGetDashboardSummary, useGetLowStockAlerts, useListOrders } from "@workspace/api-client-react";
+import {
+  useGetDashboardSummary, useGetLowStockAlerts, useListOrders, useCreateOrder,
+  getListOrdersQueryKey,
+} from "@workspace/api-client-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Building, Package, ClipboardList, AlertTriangle, ArrowRight,
   ShoppingCart, ChevronRight, CheckCircle2, Clock, Truck, X,
+  CreditCard, ArrowLeft, Loader2, Lock,
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { Skeleton } from "@/components/ui/skeleton";
 import { format, formatDistanceToNow } from "date-fns";
+import { useQueryClient } from "@tanstack/react-query";
+import { useToast } from "@/hooks/use-toast";
 
 interface LowStockAlert {
   propertyId: number;
@@ -22,6 +30,14 @@ interface LowStockAlert {
   marketplaceItemId?: number | null;
 }
 
+function formatCardNumber(v: string) {
+  return v.replace(/\D/g, "").slice(0, 16).replace(/(.{4})/g, "$1 ").trim();
+}
+function formatExpiry(v: string) {
+  const d = v.replace(/\D/g, "").slice(0, 4);
+  return d.length >= 3 ? `${d.slice(0, 2)}/${d.slice(2)}` : d;
+}
+
 function AlertDetailDialog({
   alert,
   open,
@@ -31,80 +47,234 @@ function AlertDetailDialog({
   open: boolean;
   onClose: () => void;
 }) {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
   const [, setLocation] = useLocation();
-  if (!alert) return null;
+  const createOrder = useCreateOrder();
 
-  const shortage = alert.threshold - alert.currentQuantity;
+  const [step, setStep] = useState<"review" | "payment" | "done">("review");
+  const [declined, setDeclined] = useState(false);
+  const [payment, setPayment] = useState({ name: "", card: "", expiry: "", cvv: "" });
+  const [paymentError, setPaymentError] = useState("");
+
+  const handleClose = () => {
+    setStep("review");
+    setDeclined(false);
+    setPayment({ name: "", card: "", expiry: "", cvv: "" });
+    setPaymentError("");
+    onClose();
+  };
+
+  if (!alert) return null;
+  const shortage = Math.max(1, alert.threshold - alert.currentQuantity);
+
+  const validatePayment = () => {
+    if (!payment.name.trim()) return "Cardholder name is required.";
+    const digits = payment.card.replace(/\s/g, "");
+    if (digits.length < 13 || digits.length > 19) return "Enter a valid card number.";
+    if (!/^\d{2}\/\d{2}$/.test(payment.expiry)) return "Enter expiry as MM/YY.";
+    if (!/^\d{3,4}$/.test(payment.cvv)) return "Enter a valid CVV.";
+    return "";
+  };
+
+  const handleConfirmPayment = () => {
+    const err = validatePayment();
+    if (err) { setPaymentError(err); return; }
+    setPaymentError("");
+
+    if (alert.marketplaceItemId) {
+      createOrder.mutate(
+        { data: { propertyId: alert.propertyId, items: [{ marketplaceItemId: alert.marketplaceItemId, quantity: shortage }] } },
+        {
+          onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
+            setStep("done");
+          },
+          onError: () => {
+            toast({ title: "Could not place order — please try again", variant: "destructive" });
+          },
+        }
+      );
+    } else {
+      // No marketplace item — just record acceptance
+      setStep("done");
+    }
+  };
 
   return (
-    <Dialog open={open} onOpenChange={v => !v && onClose()}>
-      <DialogContent className="sm:max-w-sm">
+    <Dialog open={open} onOpenChange={v => !v && handleClose()}>
+      <DialogContent className="sm:max-w-sm max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <div className="flex items-center gap-3 mb-1">
-            <div className="p-2 rounded-full bg-destructive/10 flex-shrink-0">
-              <AlertTriangle className="h-4 w-4 text-destructive" />
+            <div className={`p-2 rounded-full flex-shrink-0 ${step === "done" ? "bg-emerald-100" : declined ? "bg-muted" : "bg-destructive/10"}`}>
+              {step === "done"
+                ? <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                : declined
+                ? <X className="h-4 w-4 text-muted-foreground" />
+                : <AlertTriangle className="h-4 w-4 text-destructive" />
+              }
             </div>
             <div className="min-w-0">
-              <DialogTitle className="text-base leading-snug">Low Stock Alert</DialogTitle>
+              <DialogTitle className="text-base leading-snug">
+                {step === "payment" ? "Payment Details" : step === "done" ? "Restock Requested!" : "Low Stock Alert"}
+              </DialogTitle>
               <DialogDescription className="text-xs mt-0.5">{alert.propertyName}</DialogDescription>
             </div>
           </div>
         </DialogHeader>
 
-        <div className="space-y-4">
-          {/* Item detail */}
-          <div className="rounded-lg border bg-muted/30 p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-semibold">{alert.amenityName}</span>
-              <Badge variant="destructive" className="text-xs">Low Stock</Badge>
+        {/* STEP: Review */}
+        {step === "review" && !declined && (
+          <div className="space-y-4">
+            <div className="rounded-lg border bg-muted/30 p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-semibold">{alert.amenityName}</span>
+                <Badge variant="destructive" className="text-xs">Low Stock</Badge>
+              </div>
+              <div className="grid grid-cols-3 gap-3 text-center">
+                <div className="rounded-md bg-background border p-2">
+                  <p className="text-lg font-bold text-destructive">{alert.currentQuantity}</p>
+                  <p className="text-[10px] text-muted-foreground">In Stock</p>
+                </div>
+                <div className="rounded-md bg-background border p-2">
+                  <p className="text-lg font-bold">{alert.threshold}</p>
+                  <p className="text-[10px] text-muted-foreground">Minimum</p>
+                </div>
+                <div className="rounded-md bg-background border p-2">
+                  <p className="text-lg font-bold text-amber-600">{shortage}</p>
+                  <p className="text-[10px] text-muted-foreground">Needed</p>
+                </div>
+              </div>
             </div>
-            <div className="grid grid-cols-3 gap-3 text-center">
-              <div className="rounded-md bg-background border p-2">
-                <p className="text-lg font-bold text-destructive">{alert.currentQuantity}</p>
-                <p className="text-[10px] text-muted-foreground">In Stock</p>
-              </div>
-              <div className="rounded-md bg-background border p-2">
-                <p className="text-lg font-bold">{alert.threshold}</p>
-                <p className="text-[10px] text-muted-foreground">Minimum</p>
-              </div>
-              <div className="rounded-md bg-background border p-2">
-                <p className="text-lg font-bold text-amber-600">{shortage}</p>
-                <p className="text-[10px] text-muted-foreground">Needed</p>
-              </div>
-            </div>
-          </div>
 
-          {/* Actions */}
-          <div className="space-y-2">
-            {alert.marketplaceItemId ? (
+            <div className="space-y-2">
               <Button
-                className="w-full gap-2"
-                onClick={() => {
-                  onClose();
-                  setLocation(`/marketplace?amenity=${alert.amenityId}&property=${alert.propertyId}`);
-                }}
+                className="w-full gap-2 bg-emerald-600 hover:bg-emerald-700 text-white"
+                onClick={() => setStep("payment")}
               >
-                <ShoppingCart className="h-4 w-4" />
-                Order from Marketplace
+                <CheckCircle2 className="h-4 w-4" />
+                Yes, restock for me
               </Button>
-            ) : (
-              <Button className="w-full" variant="outline" disabled>
-                Not available in marketplace
+              <Button
+                variant="outline"
+                className="w-full gap-2 text-muted-foreground"
+                onClick={() => setDeclined(true)}
+              >
+                <X className="h-4 w-4" />
+                No thanks, I'll handle it
               </Button>
-            )}
-            <Button
-              variant="outline"
-              className="w-full gap-2"
-              onClick={() => {
-                onClose();
-                setLocation(`/manager/properties/${alert.propertyId}`);
-              }}
-            >
-              <Building className="h-4 w-4" />
-              View Property Inventory
-            </Button>
+              <Button
+                variant="ghost"
+                className="w-full gap-2 text-xs text-muted-foreground"
+                onClick={() => { handleClose(); setLocation(`/manager/properties/${alert.propertyId}`); }}
+              >
+                <Building className="h-3.5 w-3.5" />
+                View Property Inventory
+              </Button>
+            </div>
           </div>
-        </div>
+        )}
+
+        {/* STEP: Declined */}
+        {step === "review" && declined && (
+          <div className="space-y-4">
+            <p className="text-sm text-muted-foreground">Got it — you'll handle this one yourself. Stock will remain flagged until updated.</p>
+            <Button className="w-full" onClick={handleClose}>Close</Button>
+          </div>
+        )}
+
+        {/* STEP: Payment form */}
+        {step === "payment" && (
+          <div className="space-y-4">
+            <div className="rounded-lg border bg-muted/30 px-3 py-2.5 flex items-center justify-between text-sm">
+              <span className="font-medium">{shortage}× {alert.amenityName}</span>
+              <span className="text-xs text-muted-foreground">restocking request</span>
+            </div>
+
+            <div className="space-y-3">
+              <div className="space-y-1">
+                <Label className="text-xs">Cardholder Name</Label>
+                <Input
+                  placeholder="Name on card"
+                  value={payment.name}
+                  onChange={e => setPayment(p => ({ ...p, name: e.target.value }))}
+                  className="h-10"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Card Number</Label>
+                <div className="relative">
+                  <Input
+                    placeholder="1234 5678 9012 3456"
+                    value={payment.card}
+                    onChange={e => setPayment(p => ({ ...p, card: formatCardNumber(e.target.value) }))}
+                    className="h-10 pr-9"
+                    inputMode="numeric"
+                  />
+                  <CreditCard className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label className="text-xs">Expiry</Label>
+                  <Input
+                    placeholder="MM/YY"
+                    value={payment.expiry}
+                    onChange={e => setPayment(p => ({ ...p, expiry: formatExpiry(e.target.value) }))}
+                    className="h-10"
+                    inputMode="numeric"
+                    maxLength={5}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">CVV</Label>
+                  <Input
+                    placeholder="123"
+                    value={payment.cvv}
+                    onChange={e => setPayment(p => ({ ...p, cvv: e.target.value.replace(/\D/g, "").slice(0, 4) }))}
+                    className="h-10"
+                    inputMode="numeric"
+                    type="password"
+                    maxLength={4}
+                  />
+                </div>
+              </div>
+              {paymentError && <p className="text-xs text-destructive">{paymentError}</p>}
+            </div>
+
+            <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+              <Lock className="h-3 w-3" />
+              Payments are processed securely — no charge until your order is confirmed.
+            </div>
+
+            <div className="flex gap-2">
+              <Button variant="outline" className="flex-1 gap-1" onClick={() => setStep("review")} disabled={createOrder.isPending}>
+                <ArrowLeft className="h-4 w-4" />
+                Back
+              </Button>
+              <Button className="flex-1 gap-1" onClick={handleConfirmPayment} disabled={createOrder.isPending}>
+                {createOrder.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Lock className="h-4 w-4" />}
+                Confirm & Pay
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {/* STEP: Done */}
+        {step === "done" && (
+          <div className="space-y-4 text-center py-2">
+            <div className="mx-auto w-14 h-14 rounded-full bg-emerald-100 flex items-center justify-center">
+              <CheckCircle2 className="h-7 w-7 text-emerald-600" />
+            </div>
+            <div>
+              <p className="font-semibold text-base">Restock requested!</p>
+              <p className="text-sm text-muted-foreground mt-1">
+                We'll get {shortage}× {alert.amenityName} ordered for {alert.propertyName}. You'll be notified when it's on its way.
+              </p>
+            </div>
+            <Button className="w-full" onClick={handleClose}>Done</Button>
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   );

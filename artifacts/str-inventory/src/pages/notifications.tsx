@@ -12,10 +12,12 @@ import {
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import {
   Bell, Package, AlertTriangle, CheckCircle2, Clock, ArrowLeft,
-  Send, Loader2, X, ShoppingCart, ChevronRight,
+  Send, Loader2, X, ShoppingCart, ChevronRight, CreditCard, Lock,
 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -23,6 +25,14 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { Link } from "wouter";
 import { useRole } from "@/hooks/use-role";
+
+function formatCardNumber(v: string) {
+  return v.replace(/\D/g, "").slice(0, 16).replace(/(.{4})/g, "$1 ").trim();
+}
+function formatExpiry(v: string) {
+  const d = v.replace(/\D/g, "").slice(0, 4);
+  return d.length >= 3 ? `${d.slice(0, 2)}/${d.slice(2)}` : d;
+}
 
 function RestockDetailDialog({
   notif,
@@ -38,13 +48,16 @@ function RestockDetailDialog({
   const approveInvoice = usePostManagerInvoicesIdApprove();
   const declineInvoice = usePostManagerInvoicesIdDecline();
 
+  const [step, setStep] = useState<"review" | "payment" | "done">("review");
+  const [payment, setPayment] = useState({ name: "", card: "", expiry: "", cvv: "" });
+  const [paymentError, setPaymentError] = useState("");
+
   const { data: invoices } = useGetManagerInvoices(
     { propertyId: notif.propertyId },
     { query: { enabled: open && !!notif.propertyId && !!notif.invoiceId } }
   );
 
   const invoice = invoices?.find((i: any) => i.id === notif.invoiceId);
-  const isPending = approveInvoice.isPending || declineInvoice.isPending;
   const isDraft = invoice?.status === "draft";
   const isApproved = invoice?.status === "approved" || invoice?.status === "paid";
   const isRejected = invoice?.status === "rejected";
@@ -55,19 +68,11 @@ function RestockDetailDialog({
     queryClient.invalidateQueries({ queryKey: getGetManagerInvoicesQueryKey({ propertyId: notif.propertyId }) });
   };
 
-  const handleAccept = () => {
-    if (!notif.invoiceId) return;
-    approveInvoice.mutate({ id: notif.invoiceId }, {
-      onSuccess: () => {
-        invalidate();
-        onClose();
-        toast({
-          title: "Restock accepted!",
-          description: "We'll get that restocked for you. You'll receive a follow-up once it's done.",
-        });
-      },
-      onError: () => toast({ title: "Failed to accept restock", variant: "destructive" }),
-    });
+  const handleClose = () => {
+    setStep("review");
+    setPayment({ name: "", card: "", expiry: "", cvv: "" });
+    setPaymentError("");
+    onClose();
   };
 
   const handleDecline = () => {
@@ -75,24 +80,54 @@ function RestockDetailDialog({
     declineInvoice.mutate({ id: notif.invoiceId }, {
       onSuccess: () => {
         invalidate();
-        onClose();
+        handleClose();
         toast({ title: "Declined", description: "Got it — you'll handle this one yourself." });
       },
       onError: () => toast({ title: "Failed to decline", variant: "destructive" }),
     });
   };
 
+  const validatePayment = () => {
+    if (!payment.name.trim()) return "Cardholder name is required.";
+    const digits = payment.card.replace(/\s/g, "");
+    if (digits.length < 13 || digits.length > 19) return "Enter a valid card number.";
+    if (!/^\d{2}\/\d{2}$/.test(payment.expiry)) return "Enter expiry as MM/YY.";
+    if (!/^\d{3,4}$/.test(payment.cvv)) return "Enter a valid CVV.";
+    return "";
+  };
+
+  const handleConfirmPayment = () => {
+    const err = validatePayment();
+    if (err) { setPaymentError(err); return; }
+    setPaymentError("");
+    if (!notif.invoiceId) return;
+    approveInvoice.mutate({ id: notif.invoiceId }, {
+      onSuccess: () => {
+        invalidate();
+        setStep("done");
+      },
+      onError: () => toast({ title: "Failed to confirm restock", variant: "destructive" }),
+    });
+  };
+
+  const canAct = isDraft;
+
   return (
-    <Dialog open={open} onOpenChange={v => !v && onClose()}>
+    <Dialog open={open} onOpenChange={v => !v && handleClose()}>
       <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <div className="flex items-center gap-3 mb-1">
-            <div className={`p-2 rounded-full flex-shrink-0 ${isApproved ? "bg-emerald-100" : isRejected ? "bg-muted" : "bg-amber-100"}`}>
-              <AlertTriangle className={`h-4 w-4 ${isApproved ? "text-emerald-600" : isRejected ? "text-muted-foreground" : "text-amber-600"}`} />
+            <div className={`p-2 rounded-full flex-shrink-0 ${step === "done" || isApproved ? "bg-emerald-100" : isRejected ? "bg-muted" : "bg-amber-100"}`}>
+              {step === "done" || isApproved
+                ? <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                : isRejected
+                ? <X className="h-4 w-4 text-muted-foreground" />
+                : <AlertTriangle className="h-4 w-4 text-amber-600" />
+              }
             </div>
             <div className="min-w-0">
               <DialogTitle className="text-base leading-snug">
-                Low Stock Alert — {notif.propertyName}
+                {step === "payment" ? "Payment Details" : step === "done" ? "Restock Confirmed!" : `Low Stock Alert — ${notif.propertyName}`}
               </DialogTitle>
               <DialogDescription className="text-xs mt-0.5">
                 {formatDistanceToNow(new Date(notif.createdAt), { addSuffix: true })}
@@ -101,101 +136,196 @@ function RestockDetailDialog({
           </div>
         </DialogHeader>
 
-        <div className="space-y-4">
-          {/* Status badge */}
-          {isApproved && (
-            <Badge className="gap-1 bg-emerald-100 text-emerald-700 border-emerald-200 border">
-              <CheckCircle2 className="h-3 w-3" />
-              Restock Accepted
-            </Badge>
-          )}
-          {isRejected && (
-            <Badge variant="outline" className="gap-1 text-muted-foreground">
-              <X className="h-3 w-3" />
-              Declined
-            </Badge>
-          )}
+        {/* STEP: Review */}
+        {step === "review" && (
+          <div className="space-y-4">
+            {isApproved && (
+              <Badge className="gap-1 bg-emerald-100 text-emerald-700 border-emerald-200 border">
+                <CheckCircle2 className="h-3 w-3" /> Restock Accepted
+              </Badge>
+            )}
+            {isRejected && (
+              <Badge variant="outline" className="gap-1 text-muted-foreground">
+                <X className="h-3 w-3" /> Declined
+              </Badge>
+            )}
 
-          <p className="text-sm text-muted-foreground">
-            The following items are running low at this property.
-          </p>
+            {!isApproved && !isRejected && (
+              <p className="text-sm text-muted-foreground">The following items are running low at this property.</p>
+            )}
 
-          {/* Items list */}
-          {invoice ? (
-            <div className="rounded-lg border bg-muted/20 divide-y">
-              {invoice.items.map((item: any, i: number) => (
-                <div key={i} className="flex items-center justify-between px-3 py-2.5 text-sm">
-                  <div className="flex items-center gap-2">
-                    <ShoppingCart className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0" />
-                    <span className="font-medium">{item.amenityName}</span>
+            {invoice ? (
+              <div className="rounded-lg border bg-muted/20 divide-y">
+                {invoice.items.map((item: any, i: number) => (
+                  <div key={i} className="flex items-center justify-between px-3 py-2.5 text-sm">
+                    <div className="flex items-center gap-2">
+                      <ShoppingCart className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0" />
+                      <span className="font-medium">{item.amenityName}</span>
+                    </div>
+                    <div className="flex items-center gap-3 text-muted-foreground text-xs">
+                      <span>Qty: {item.qty}</span>
+                      {item.unitPrice > 0 && <span>${item.unitPrice.toFixed(2)} ea</span>}
+                    </div>
                   </div>
-                  <div className="flex items-center gap-3 text-muted-foreground text-xs">
-                    <span>Qty: {item.qty}</span>
-                    {item.unitPrice > 0 && (
-                      <span>${item.unitPrice.toFixed(2)} ea</span>
-                    )}
+                ))}
+                {invoice.subtotal > 0 && (
+                  <div className="flex items-center justify-between px-3 py-2.5 bg-muted/30 rounded-b-lg">
+                    <span className="text-xs text-muted-foreground font-medium">Estimated total</span>
+                    <span className="font-bold text-sm">${invoice.subtotal.toFixed(2)}</span>
                   </div>
-                </div>
-              ))}
-              <div className="flex items-center justify-between px-3 py-2.5 bg-muted/30 rounded-b-lg">
-                <span className="text-xs text-muted-foreground font-medium">Estimated restock cost</span>
-                <span className="font-bold text-sm">${invoice.subtotal.toFixed(2)}</span>
+                )}
               </div>
-            </div>
-          ) : (
-            <div className="rounded-lg border bg-muted/20 px-3 py-2.5">
-              <p className="text-sm text-foreground whitespace-pre-line">{notif.message}</p>
-            </div>
-          )}
+            ) : (
+              <div className="rounded-lg border bg-muted/20 px-3 py-2.5">
+                <p className="text-sm whitespace-pre-line">{notif.message}</p>
+              </div>
+            )}
 
-          {/* Admin notes */}
-          {invoice?.notes && (
-            <p className="text-xs text-muted-foreground italic px-1">Note: {invoice.notes}</p>
-          )}
+            {invoice?.notes && (
+              <p className="text-xs text-muted-foreground italic px-1">Note: {invoice.notes}</p>
+            )}
 
-          {/* Action buttons */}
-          {isDraft && !notif.read && (
-            <div className="flex flex-col gap-2 pt-1">
-              <Button
-                className="w-full gap-2 bg-amber-600 hover:bg-amber-700 text-white"
-                onClick={handleAccept}
-                disabled={isPending}
-              >
-                {approveInvoice.isPending
-                  ? <Loader2 className="h-4 w-4 animate-spin" />
-                  : <CheckCircle2 className="h-4 w-4" />
-                }
-                Yes, restock for me
+            {canAct && (
+              <div className="flex flex-col gap-2 pt-1">
+                <Button
+                  className="w-full gap-2 bg-emerald-600 hover:bg-emerald-700 text-white"
+                  onClick={() => setStep("payment")}
+                >
+                  <CheckCircle2 className="h-4 w-4" />
+                  Yes, restock for me
+                </Button>
+                <Button
+                  variant="outline"
+                  className="w-full gap-2 text-muted-foreground"
+                  onClick={handleDecline}
+                  disabled={declineInvoice.isPending}
+                >
+                  {declineInvoice.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <X className="h-4 w-4" />}
+                  No thanks, I'll handle it
+                </Button>
+              </div>
+            )}
+
+            {isApproved && (
+              <p className="text-xs text-emerald-700 font-medium flex items-center gap-1.5">
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                You approved this restock. We'll take care of it!
+              </p>
+            )}
+            {isRejected && (
+              <p className="text-xs text-muted-foreground flex items-center gap-1.5">
+                <X className="h-3.5 w-3.5" />
+                You declined this restock — you'll handle it yourself.
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* STEP: Payment */}
+        {step === "payment" && (
+          <div className="space-y-4">
+            {invoice && (
+              <div className="rounded-lg border bg-muted/30 px-3 py-2.5 text-sm divide-y">
+                {invoice.items.map((item: any, i: number) => (
+                  <div key={i} className="flex justify-between py-1.5 first:pt-0 last:pb-0">
+                    <span className="font-medium">{item.amenityName}</span>
+                    <span className="text-muted-foreground text-xs">
+                      {item.qty} × {item.unitPrice > 0 ? `$${item.unitPrice.toFixed(2)}` : "—"}
+                    </span>
+                  </div>
+                ))}
+                {invoice.subtotal > 0 && (
+                  <div className="flex justify-between pt-2 font-semibold">
+                    <span>Total</span>
+                    <span>${invoice.subtotal.toFixed(2)}</span>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="space-y-3">
+              <div className="space-y-1">
+                <Label className="text-xs">Cardholder Name</Label>
+                <Input
+                  placeholder="Name on card"
+                  value={payment.name}
+                  onChange={e => setPayment(p => ({ ...p, name: e.target.value }))}
+                  className="h-10"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Card Number</Label>
+                <div className="relative">
+                  <Input
+                    placeholder="1234 5678 9012 3456"
+                    value={payment.card}
+                    onChange={e => setPayment(p => ({ ...p, card: formatCardNumber(e.target.value) }))}
+                    className="h-10 pr-9"
+                    inputMode="numeric"
+                  />
+                  <CreditCard className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label className="text-xs">Expiry</Label>
+                  <Input
+                    placeholder="MM/YY"
+                    value={payment.expiry}
+                    onChange={e => setPayment(p => ({ ...p, expiry: formatExpiry(e.target.value) }))}
+                    className="h-10"
+                    inputMode="numeric"
+                    maxLength={5}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">CVV</Label>
+                  <Input
+                    placeholder="123"
+                    value={payment.cvv}
+                    onChange={e => setPayment(p => ({ ...p, cvv: e.target.value.replace(/\D/g, "").slice(0, 4) }))}
+                    className="h-10"
+                    inputMode="numeric"
+                    type="password"
+                    maxLength={4}
+                  />
+                </div>
+              </div>
+              {paymentError && <p className="text-xs text-destructive">{paymentError}</p>}
+            </div>
+
+            <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+              <Lock className="h-3 w-3" />
+              Payments are processed securely — no charge until the restock is completed.
+            </div>
+
+            <div className="flex gap-2">
+              <Button variant="outline" className="flex-1 gap-1" onClick={() => setStep("review")} disabled={approveInvoice.isPending}>
+                Back
               </Button>
-              <Button
-                variant="outline"
-                className="w-full gap-2 text-muted-foreground"
-                onClick={handleDecline}
-                disabled={isPending}
-              >
-                {declineInvoice.isPending
-                  ? <Loader2 className="h-4 w-4 animate-spin" />
-                  : <X className="h-4 w-4" />
-                }
-                No thanks, I'll handle it
+              <Button className="flex-1 gap-1" onClick={handleConfirmPayment} disabled={approveInvoice.isPending}>
+                {approveInvoice.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Lock className="h-4 w-4" />}
+                Confirm & Pay
               </Button>
             </div>
-          )}
+          </div>
+        )}
 
-          {/* Already-acted state */}
-          {isApproved && (
-            <p className="text-xs text-emerald-700 font-medium flex items-center gap-1.5">
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              You approved this restock. We'll take care of it!
-            </p>
-          )}
-          {isRejected && (
-            <p className="text-xs text-muted-foreground flex items-center gap-1.5">
-              <X className="h-3.5 w-3.5" />
-              You declined this restock — you'll handle it yourself.
-            </p>
-          )}
-        </div>
+        {/* STEP: Done */}
+        {step === "done" && (
+          <div className="space-y-4 text-center py-2">
+            <div className="mx-auto w-14 h-14 rounded-full bg-emerald-100 flex items-center justify-center">
+              <CheckCircle2 className="h-7 w-7 text-emerald-600" />
+            </div>
+            <div>
+              <p className="font-semibold text-base">Restock confirmed!</p>
+              <p className="text-sm text-muted-foreground mt-1">
+                We'll get everything restocked for {notif.propertyName}. You'll receive a notification when it's on its way.
+              </p>
+            </div>
+            <Button className="w-full" onClick={handleClose}>Done</Button>
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   );
