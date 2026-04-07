@@ -27,13 +27,14 @@ A short-term rental (STR) inventory management system for cleaning businesses.
 - **Cleaner view**: Registered cleaners sign in with username+password; guest cleaners enter name only; mobile-friendly inventory form
 - **Cleaner accounts**: Admin invites cleaners; cleaner follows invite link → creates account (name, username, password) at `/invite/:token`
 - **Property Manager dashboard**: Invite-only access; overview of all properties and stock levels
-- **Admin panel** (7 tabs):
+- **Admin panel** (8 tabs):
   - **Inventory**: Full stock overview across all properties — color-coded cards (ok/low/critical/unchecked) with expandable amenity detail; **"Notify Manager" button** on low/critical-stock properties opens restock dialog
   - **Properties**: Full CRUD for properties; add/edit/delete properties without requiring a manager; assign existing invited managers or enter manually; `managerName`/`managerEmail` are now nullable
   - **Products**: Product catalog management for all amenities/supplies carried; full CRUD with price, unit, category, description, stock toggle; search and category filter pills; clicking stock badge toggles inStock via API
   - **Invitations**: Create and manage manager + cleaner invites; role selector dropdown; table shows role + status
   - **Team**: List of all registered cleaner accounts
   - **Invoices**: Full invoice management — summary cards (total, awaiting payment, collected); status filter pills (All/Draft/Sent/Approved/Paid); table with view, mark-paid, delete actions; invoice detail dialog showing line items
+  - **Payments**: Stripe integration status + step-by-step setup instructions. Admin adds `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` to Replit Secrets manually (no Replit integration used)
   - **Profile**: Update admin username, email, password
 - **Restock notification flow**: Admin clicks "Notify Manager" on a low-stock property → dialog pre-fills low-stock items with quantities and prices → "Send Notification & Create Invoice" creates an invoice (status=sent) and sends a notification to the manager
 - **Manager invoice approval**: Manager sees `restock_request` notifications with special card showing invoice total; "View Invoice" opens full line-item detail; "Approve Restock" marks invoice as approved and auto-marks notification as read
@@ -87,6 +88,16 @@ A short-term rental (STR) inventory management system for cleaning businesses.
 - `GET/POST /orders`, `PATCH /orders/:id/status`
 - `GET /notifications`, `PATCH /notifications/:id/read`
 - `GET /dashboard/summary`, `GET /dashboard/low-stock`
+- `GET /stripe/status` — returns `{ configured: boolean }`
+- `POST /stripe/invoices/:id/checkout` — creates a Stripe checkout session for a single invoice; returns `{ url }`
+- `POST /stripe/bulk-checkout` — creates a Stripe checkout session for multiple invoices; body: `{ invoiceIds, successUrl, cancelUrl }`; returns `{ url }`
+- `POST /stripe/webhook` — receives Stripe `checkout.session.completed` events; requires raw body (registered before `express.json()`); marks invoices paid, deducts inventory, delivers orders
+
+### Stripe Setup (manual — no Replit integration)
+- Add `STRIPE_SECRET_KEY` (starts with `sk_live_` or `sk_test_`) to Replit Secrets
+- Add `STRIPE_WEBHOOK_SECRET` (starts with `whsec_`) to Replit Secrets after creating the webhook in Stripe Dashboard
+- Webhook endpoint: `<origin>/api/stripe/webhook`, listens for `checkout.session.completed`
+- Instructions are also shown in the admin Payments tab
 
 ## Key Commands
 

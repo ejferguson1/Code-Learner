@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   useGetDashboardSummary, useGetLowStockAlerts, useListOrders, useCreateOrder,
   getListOrdersQueryKey,
@@ -10,12 +10,10 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Building, Package, ClipboardList, AlertTriangle, ArrowRight,
   ShoppingCart, ChevronRight, CheckCircle2, Clock, Truck, X,
-  CreditCard, ArrowLeft, Loader2, Lock,
+  CreditCard, Loader2, AlertCircle,
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -33,12 +31,44 @@ interface LowStockAlert {
   marketplaceItemId?: number | null;
 }
 
-function formatCardNumber(v: string) {
-  return v.replace(/\D/g, "").slice(0, 16).replace(/(.{4})/g, "$1 ").trim();
+async function createStripeCheckout(invoiceId: number): Promise<string> {
+  const origin = window.location.origin;
+  const base = import.meta.env.BASE_URL?.replace(/\/$/, "") ?? "";
+  const successUrl = `${origin}${base}/manager?payment_success=1`;
+  const cancelUrl = `${origin}${base}/manager`;
+
+  const res = await fetch(`/api/stripe/invoices/${invoiceId}/checkout`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({ successUrl, cancelUrl }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || "Failed to create payment session");
+  }
+  const data = await res.json();
+  return data.url;
 }
-function formatExpiry(v: string) {
-  const d = v.replace(/\D/g, "").slice(0, 4);
-  return d.length >= 3 ? `${d.slice(0, 2)}/${d.slice(2)}` : d;
+
+async function createStripeBulkCheckout(invoiceIds: number[]): Promise<string> {
+  const origin = window.location.origin;
+  const base = import.meta.env.BASE_URL?.replace(/\/$/, "") ?? "";
+  const successUrl = `${origin}${base}/manager?payment_success=1`;
+  const cancelUrl = `${origin}${base}/manager`;
+
+  const res = await fetch(`/api/stripe/bulk-checkout`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({ invoiceIds, successUrl, cancelUrl }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || "Failed to create payment session");
+  }
+  const data = await res.json();
+  return data.url;
 }
 
 function AlertDetailDialog({
@@ -55,58 +85,61 @@ function AlertDetailDialog({
   const [, setLocation] = useLocation();
   const createOrder = useCreateOrder();
 
-  const [step, setStep] = useState<"review" | "payment" | "done">("review");
   const [declined, setDeclined] = useState(false);
-  const [payment, setPayment] = useState({ name: "", card: "", expiry: "", cvv: "" });
-  const [paymentError, setPaymentError] = useState("");
+  const [redirecting, setRedirecting] = useState(false);
+  const [stripeError, setStripeError] = useState("");
 
   const handleClose = () => {
-    setStep("review");
     setDeclined(false);
-    setPayment({ name: "", card: "", expiry: "", cvv: "" });
-    setPaymentError("");
+    setRedirecting(false);
+    setStripeError("");
     onClose();
   };
 
   if (!alert) return null;
   const shortage = Math.max(1, alert.threshold - alert.currentQuantity);
 
-  const validatePayment = () => {
-    if (!payment.name.trim()) return "Cardholder name is required.";
-    const digits = payment.card.replace(/\s/g, "");
-    if (digits.length < 13 || digits.length > 19) return "Enter a valid card number.";
-    if (!/^\d{2}\/\d{2}$/.test(payment.expiry)) return "Enter expiry as MM/YY.";
-    if (!/^\d{3,4}$/.test(payment.cvv)) return "Enter a valid CVV.";
-    return "";
-  };
-
-  const handleConfirmPayment = () => {
-    const err = validatePayment();
-    if (err) { setPaymentError(err); return; }
-    setPaymentError("");
-
-    if (alert.marketplaceItemId) {
-      createOrder.mutate(
-        { data: { propertyId: alert.propertyId, items: [{ marketplaceItemId: alert.marketplaceItemId, quantity: shortage }] } },
-        {
-          onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
-            queryClient.invalidateQueries({ queryKey: getGetLowStockAlertsQueryKey() });
-            queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
-            queryClient.invalidateQueries({ queryKey: getGetAdminInvoicesQueryKey() });
-            setStep("done");
-          },
-          onError: () => {
-            toast({ title: "Could not place order — please try again", variant: "destructive" });
-          },
-        }
-      );
-    } else {
-      // No marketplace item — just record acceptance
+  const handlePayWithStripe = () => {
+    if (!alert.marketplaceItemId) {
       queryClient.invalidateQueries({ queryKey: getGetLowStockAlertsQueryKey() });
       queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
-      setStep("done");
+      handleClose();
+      return;
     }
+
+    setRedirecting(true);
+    setStripeError("");
+
+    createOrder.mutate(
+      { data: { propertyId: alert.propertyId, items: [{ marketplaceItemId: alert.marketplaceItemId, quantity: shortage }] } },
+      {
+        onSuccess: async (result: any) => {
+          queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
+          queryClient.invalidateQueries({ queryKey: getGetLowStockAlertsQueryKey() });
+          queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
+          queryClient.invalidateQueries({ queryKey: getGetAdminInvoicesQueryKey() });
+
+          const invoiceId = result?.invoiceId;
+          if (!invoiceId) {
+            toast({ title: "Order placed", description: "Invoice will be sent to you shortly." });
+            handleClose();
+            return;
+          }
+
+          try {
+            const url = await createStripeCheckout(invoiceId);
+            window.location.href = url;
+          } catch (err: any) {
+            setRedirecting(false);
+            setStripeError(err.message || "Payment setup failed. Contact admin.");
+          }
+        },
+        onError: () => {
+          setRedirecting(false);
+          toast({ title: "Could not place order — please try again", variant: "destructive" });
+        },
+      }
+    );
   };
 
   return (
@@ -114,25 +147,30 @@ function AlertDetailDialog({
       <DialogContent className="sm:max-w-sm max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <div className="flex items-center gap-3 mb-1">
-            <div className={`p-2 rounded-full flex-shrink-0 ${step === "done" ? "bg-emerald-100" : declined ? "bg-muted" : "bg-destructive/10"}`}>
-              {step === "done"
-                ? <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                : declined
+            <div className={`p-2 rounded-full flex-shrink-0 ${declined ? "bg-muted" : "bg-destructive/10"}`}>
+              {declined
                 ? <X className="h-4 w-4 text-muted-foreground" />
                 : <AlertTriangle className="h-4 w-4 text-destructive" />
               }
             </div>
             <div className="min-w-0">
-              <DialogTitle className="text-base leading-snug">
-                {step === "payment" ? "Payment Details" : step === "done" ? "Restock Requested!" : "Low Stock Alert"}
-              </DialogTitle>
+              <DialogTitle className="text-base leading-snug">Low Stock Alert</DialogTitle>
               <DialogDescription className="text-xs mt-0.5">{alert.propertyName}</DialogDescription>
             </div>
           </div>
         </DialogHeader>
 
-        {/* STEP: Review */}
-        {step === "review" && !declined && (
+        {/* Redirecting */}
+        {redirecting && (
+          <div className="flex flex-col items-center justify-center py-8 text-center space-y-3">
+            <Loader2 className="h-8 w-8 animate-spin text-primary" />
+            <p className="text-sm font-medium">Redirecting to payment…</p>
+            <p className="text-xs text-muted-foreground">You'll be taken to Stripe to complete your purchase securely.</p>
+          </div>
+        )}
+
+        {/* Review */}
+        {!redirecting && !declined && (
           <div className="space-y-4">
             <div className="rounded-lg border bg-muted/30 p-4 space-y-3">
               <div className="flex items-center justify-between">
@@ -155,14 +193,29 @@ function AlertDetailDialog({
               </div>
             </div>
 
+            {stripeError && (
+              <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2">
+                <AlertCircle className="h-4 w-4 text-destructive mt-0.5 flex-shrink-0" />
+                <p className="text-xs text-destructive">{stripeError}</p>
+              </div>
+            )}
+
             <div className="space-y-2">
-              <Button
-                className="w-full gap-2 bg-emerald-600 hover:bg-emerald-700 text-white"
-                onClick={() => setStep("payment")}
-              >
-                <CheckCircle2 className="h-4 w-4" />
-                Yes, restock for me
-              </Button>
+              {alert.marketplaceItemId ? (
+                <Button
+                  className="w-full gap-2 bg-primary hover:bg-primary/90 text-white"
+                  onClick={handlePayWithStripe}
+                  disabled={createOrder.isPending}
+                >
+                  <CreditCard className="h-4 w-4" />
+                  Pay with Stripe
+                </Button>
+              ) : (
+                <Button className="w-full gap-2 bg-emerald-600 hover:bg-emerald-700 text-white" onClick={handleClose}>
+                  <CheckCircle2 className="h-4 w-4" />
+                  Acknowledged
+                </Button>
+              )}
               <Button
                 variant="outline"
                 className="w-full gap-2 text-muted-foreground"
@@ -183,104 +236,11 @@ function AlertDetailDialog({
           </div>
         )}
 
-        {/* STEP: Declined */}
-        {step === "review" && declined && (
+        {/* Declined */}
+        {!redirecting && declined && (
           <div className="space-y-4">
             <p className="text-sm text-muted-foreground">Got it — you'll handle this one yourself. Stock will remain flagged until updated.</p>
             <Button className="w-full" onClick={handleClose}>Close</Button>
-          </div>
-        )}
-
-        {/* STEP: Payment form */}
-        {step === "payment" && (
-          <div className="space-y-4">
-            <div className="rounded-lg border bg-muted/30 px-3 py-2.5 flex items-center justify-between text-sm">
-              <span className="font-medium">{shortage}× {alert.amenityName}</span>
-              <span className="text-xs text-muted-foreground">restocking request</span>
-            </div>
-
-            <div className="space-y-3">
-              <div className="space-y-1">
-                <Label className="text-xs">Cardholder Name</Label>
-                <Input
-                  placeholder="Name on card"
-                  value={payment.name}
-                  onChange={e => setPayment(p => ({ ...p, name: e.target.value }))}
-                  className="h-10"
-                />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Card Number</Label>
-                <div className="relative">
-                  <Input
-                    placeholder="1234 5678 9012 3456"
-                    value={payment.card}
-                    onChange={e => setPayment(p => ({ ...p, card: formatCardNumber(e.target.value) }))}
-                    className="h-10 pr-9"
-                    inputMode="numeric"
-                  />
-                  <CreditCard className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <Label className="text-xs">Expiry</Label>
-                  <Input
-                    placeholder="MM/YY"
-                    value={payment.expiry}
-                    onChange={e => setPayment(p => ({ ...p, expiry: formatExpiry(e.target.value) }))}
-                    className="h-10"
-                    inputMode="numeric"
-                    maxLength={5}
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs">CVV</Label>
-                  <Input
-                    placeholder="123"
-                    value={payment.cvv}
-                    onChange={e => setPayment(p => ({ ...p, cvv: e.target.value.replace(/\D/g, "").slice(0, 4) }))}
-                    className="h-10"
-                    inputMode="numeric"
-                    type="password"
-                    maxLength={4}
-                  />
-                </div>
-              </div>
-              {paymentError && <p className="text-xs text-destructive">{paymentError}</p>}
-            </div>
-
-            <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-              <Lock className="h-3 w-3" />
-              Payments are processed securely — no charge until your order is confirmed.
-            </div>
-
-            <div className="flex gap-2">
-              <Button variant="outline" className="flex-1 gap-1" onClick={() => setStep("review")} disabled={createOrder.isPending}>
-                <ArrowLeft className="h-4 w-4" />
-                Back
-              </Button>
-              <Button className="flex-1 gap-1" onClick={handleConfirmPayment} disabled={createOrder.isPending}>
-                {createOrder.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Lock className="h-4 w-4" />}
-                Confirm & Pay
-              </Button>
-            </div>
-          </div>
-        )}
-
-        {/* STEP: Done */}
-        {step === "done" && (
-          <div className="space-y-4 text-center py-2">
-            <div className="mx-auto w-14 h-14 rounded-full bg-emerald-100 flex items-center justify-center">
-              <CheckCircle2 className="h-7 w-7 text-emerald-600" />
-            </div>
-            <div>
-              <p className="font-semibold text-base">Restock requested!</p>
-              <p className="text-sm text-muted-foreground mt-1">
-                We'll get {shortage}× {alert.amenityName} ordered for {alert.propertyName}. You'll be notified when it's on its way.
-              </p>
-            </div>
-            <Button className="w-full" onClick={handleClose}>Done</Button>
           </div>
         )}
       </DialogContent>
@@ -301,36 +261,24 @@ function RestockAllDialog({
   const queryClient = useQueryClient();
   const createOrder = useCreateOrder();
 
-  const [step, setStep] = useState<"review" | "payment" | "done">("review");
-  const [payment, setPayment] = useState({ name: "", card: "", expiry: "", cvv: "" });
-  const [paymentError, setPaymentError] = useState("");
-  const [orderCount, setOrderCount] = useState(0);
+  const [redirecting, setRedirecting] = useState(false);
+  const [stripeError, setStripeError] = useState("");
 
   const orderable = alerts.filter(a => a.marketplaceItemId);
   const nonOrderable = alerts.filter(a => !a.marketplaceItemId);
 
   const handleClose = () => {
-    setStep("review");
-    setPayment({ name: "", card: "", expiry: "", cvv: "" });
-    setPaymentError("");
+    setRedirecting(false);
+    setStripeError("");
     onClose();
   };
 
-  const validatePayment = () => {
-    if (!payment.name.trim()) return "Cardholder name is required.";
-    const digits = payment.card.replace(/\s/g, "");
-    if (digits.length < 13 || digits.length > 19) return "Enter a valid card number.";
-    if (!/^\d{2}\/\d{2}$/.test(payment.expiry)) return "Enter expiry as MM/YY.";
-    if (!/^\d{3,4}$/.test(payment.cvv)) return "Enter a valid CVV.";
-    return "";
-  };
+  const handlePayAll = async () => {
+    if (orderable.length === 0) return;
 
-  const handleConfirmPayment = async () => {
-    const err = validatePayment();
-    if (err) { setPaymentError(err); return; }
-    setPaymentError("");
+    setRedirecting(true);
+    setStripeError("");
 
-    // Group orderable items by property
     const byProperty = orderable.reduce<Record<number, { propertyId: number; items: { marketplaceItemId: number; quantity: number }[] }>>(
       (acc, a) => {
         const shortage = Math.max(1, a.threshold - a.currentQuantity);
@@ -341,20 +289,20 @@ function RestockAllDialog({
       {}
     );
 
+    const invoiceIds: number[] = [];
     const groups = Object.values(byProperty);
-    let succeeded = 0;
-    let failed = 0;
 
     for (const group of groups) {
       try {
-        await new Promise<void>((resolve, reject) => {
+        const result = await new Promise<any>((resolve, reject) => {
           createOrder.mutate(
             { data: { propertyId: group.propertyId, items: group.items } },
-            { onSuccess: () => { succeeded++; resolve(); }, onError: () => { failed++; reject(); } }
+            { onSuccess: resolve, onError: reject }
           );
         });
+        if (result?.invoiceId) invoiceIds.push(result.invoiceId);
       } catch {
-        // continue with the rest
+        // continue with rest
       }
     }
 
@@ -362,13 +310,19 @@ function RestockAllDialog({
     queryClient.invalidateQueries({ queryKey: getGetLowStockAlertsQueryKey() });
     queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
     queryClient.invalidateQueries({ queryKey: getGetAdminInvoicesQueryKey() });
-    setOrderCount(succeeded);
 
-    if (succeeded === 0) {
+    if (invoiceIds.length === 0) {
+      setRedirecting(false);
       toast({ title: "All orders failed — please try again", variant: "destructive" });
-    } else {
-      if (failed > 0) toast({ title: `${failed} order(s) failed`, description: "The rest were placed successfully.", variant: "destructive" });
-      setStep("done");
+      return;
+    }
+
+    try {
+      const url = await createStripeBulkCheckout(invoiceIds);
+      window.location.href = url;
+    } catch (err: any) {
+      setRedirecting(false);
+      setStripeError(err.message || "Payment setup failed. Contact admin.");
     }
   };
 
@@ -377,25 +331,34 @@ function RestockAllDialog({
       <DialogContent className="sm:max-w-sm max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <div className="flex items-center gap-3 mb-1">
-            <div className={`p-2 rounded-full flex-shrink-0 ${step === "done" ? "bg-emerald-100" : "bg-primary/10"}`}>
-              {step === "done"
-                ? <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+            <div className={`p-2 rounded-full flex-shrink-0 ${redirecting ? "bg-primary/10" : "bg-primary/10"}`}>
+              {redirecting
+                ? <Loader2 className="h-4 w-4 text-primary animate-spin" />
                 : <ShoppingCart className="h-4 w-4 text-primary" />
               }
             </div>
             <div className="min-w-0">
               <DialogTitle className="text-base leading-snug">
-                {step === "payment" ? "Payment Details" : step === "done" ? "Orders Placed!" : "Restock All Low Stock Items"}
+                {redirecting ? "Redirecting to Payment…" : "Restock All Low Stock Items"}
               </DialogTitle>
-              <DialogDescription className="text-xs mt-0.5">
-                {step === "review" ? `${orderable.length} item(s) can be ordered automatically` : ""}
-              </DialogDescription>
+              {!redirecting && (
+                <DialogDescription className="text-xs mt-0.5">
+                  {orderable.length} item(s) can be ordered automatically
+                </DialogDescription>
+              )}
             </div>
           </div>
         </DialogHeader>
 
-        {/* Review */}
-        {step === "review" && (
+        {redirecting && (
+          <div className="flex flex-col items-center justify-center py-8 text-center space-y-3">
+            <Loader2 className="h-8 w-8 animate-spin text-primary" />
+            <p className="text-sm font-medium">Creating orders and setting up payment…</p>
+            <p className="text-xs text-muted-foreground">You'll be taken to Stripe to complete your purchase.</p>
+          </div>
+        )}
+
+        {!redirecting && (
           <div className="space-y-4">
             {orderable.length > 0 && (
               <div className="space-y-1.5">
@@ -433,111 +396,28 @@ function RestockAllDialog({
               </div>
             )}
 
+            {stripeError && (
+              <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2">
+                <AlertCircle className="h-4 w-4 text-destructive mt-0.5 flex-shrink-0" />
+                <p className="text-xs text-destructive">{stripeError}</p>
+              </div>
+            )}
+
             {orderable.length === 0 ? (
               <div className="text-center py-4 text-sm text-muted-foreground">
                 None of the low stock items have a marketplace supplier. You'll need to handle these manually.
               </div>
             ) : (
               <Button
-                className="w-full gap-2 bg-emerald-600 hover:bg-emerald-700 text-white"
-                onClick={() => setStep("payment")}
+                className="w-full gap-2 bg-primary hover:bg-primary/90 text-white"
+                onClick={handlePayAll}
+                disabled={createOrder.isPending}
               >
-                <ShoppingCart className="h-4 w-4" />
-                Purchase {orderable.length} item{orderable.length > 1 ? "s" : ""}
+                <CreditCard className="h-4 w-4" />
+                Pay {orderable.length} item{orderable.length > 1 ? "s" : ""} with Stripe
               </Button>
             )}
             <Button variant="ghost" className="w-full text-muted-foreground" onClick={handleClose}>Cancel</Button>
-          </div>
-        )}
-
-        {/* Payment */}
-        {step === "payment" && (
-          <div className="space-y-4">
-            <div className="rounded-lg border bg-muted/30 px-3 py-2.5 text-sm text-muted-foreground">
-              Ordering {orderable.length} item{orderable.length > 1 ? "s" : ""} across {Object.keys(orderable.reduce<Record<number,boolean>>((a,x) => ({...a,[x.propertyId]:true}), {})).length} property/properties.
-            </div>
-
-            <div className="space-y-3">
-              <div className="space-y-1">
-                <Label className="text-xs">Cardholder Name</Label>
-                <Input
-                  placeholder="Name on card"
-                  value={payment.name}
-                  onChange={e => setPayment(p => ({ ...p, name: e.target.value }))}
-                  className="h-10"
-                />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Card Number</Label>
-                <div className="relative">
-                  <Input
-                    placeholder="1234 5678 9012 3456"
-                    value={payment.card}
-                    onChange={e => setPayment(p => ({ ...p, card: formatCardNumber(e.target.value) }))}
-                    className="h-10 pr-9"
-                    inputMode="numeric"
-                  />
-                  <CreditCard className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <Label className="text-xs">Expiry</Label>
-                  <Input
-                    placeholder="MM/YY"
-                    value={payment.expiry}
-                    onChange={e => setPayment(p => ({ ...p, expiry: formatExpiry(e.target.value) }))}
-                    className="h-10"
-                    inputMode="numeric"
-                    maxLength={5}
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs">CVV</Label>
-                  <Input
-                    placeholder="123"
-                    value={payment.cvv}
-                    onChange={e => setPayment(p => ({ ...p, cvv: e.target.value.replace(/\D/g, "").slice(0, 4) }))}
-                    className="h-10"
-                    inputMode="numeric"
-                    type="password"
-                    maxLength={4}
-                  />
-                </div>
-              </div>
-              {paymentError && <p className="text-xs text-destructive">{paymentError}</p>}
-            </div>
-
-            <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-              <Lock className="h-3 w-3" />
-              Payments are processed securely — no charge until orders are confirmed.
-            </div>
-
-            <div className="flex gap-2">
-              <Button variant="outline" className="flex-1" onClick={() => setStep("review")} disabled={createOrder.isPending}>
-                Back
-              </Button>
-              <Button className="flex-1 gap-1" onClick={handleConfirmPayment} disabled={createOrder.isPending}>
-                {createOrder.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Lock className="h-4 w-4" />}
-                Confirm & Pay
-              </Button>
-            </div>
-          </div>
-        )}
-
-        {/* Done */}
-        {step === "done" && (
-          <div className="space-y-4 text-center py-2">
-            <div className="mx-auto w-14 h-14 rounded-full bg-emerald-100 flex items-center justify-center">
-              <CheckCircle2 className="h-7 w-7 text-emerald-600" />
-            </div>
-            <div>
-              <p className="font-semibold text-base">{orderCount} order{orderCount > 1 ? "s" : ""} placed!</p>
-              <p className="text-sm text-muted-foreground mt-1">
-                All orderable items have been restocked. You'll be notified when each delivery is on its way.
-              </p>
-            </div>
-            <Button className="w-full" onClick={handleClose}>Done</Button>
           </div>
         )}
       </DialogContent>
@@ -561,6 +441,8 @@ function getStatusBadge(status: string) {
 }
 
 export default function ManagerDashboard() {
+  const { toast } = useToast();
+  const [, setLocation] = useLocation();
   const { data: summary, isLoading: summaryLoading } = useGetDashboardSummary();
   const { data: lowStockAlerts, isLoading: alertsLoading } = useGetLowStockAlerts();
   const { data: orders, isLoading: ordersLoading } = useListOrders({});
@@ -568,6 +450,18 @@ export default function ManagerDashboard() {
   const [selectedAlert, setSelectedAlert] = useState<LowStockAlert | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [restockAllOpen, setRestockAllOpen] = useState(false);
+
+  // Show success toast when returning from Stripe payment
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("payment_success")) {
+      toast({ title: "Payment successful!", description: "Your order has been confirmed and inventory will be updated." });
+      // Remove the param from URL
+      const url = new URL(window.location.href);
+      url.searchParams.delete("payment_success");
+      window.history.replaceState({}, "", url.toString());
+    }
+  }, []);
 
   const openAlert = (alert: LowStockAlert) => {
     setSelectedAlert(alert);
@@ -658,7 +552,7 @@ export default function ManagerDashboard() {
               {lowStockAlerts && lowStockAlerts.length > 0 && (
                 <Button
                   size="sm"
-                  className="gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white flex-shrink-0"
+                  className="gap-1.5 bg-primary hover:bg-primary/90 text-white flex-shrink-0"
                   onClick={() => setRestockAllOpen(true)}
                 >
                   <ShoppingCart className="h-3.5 w-3.5" />
@@ -811,14 +705,12 @@ export default function ManagerDashboard() {
         </CardContent>
       </Card>
 
-      {/* Low stock alert detail dialog */}
       <AlertDetailDialog
         alert={selectedAlert}
         open={dialogOpen}
         onClose={() => setDialogOpen(false)}
       />
 
-      {/* Restock all dialog */}
       <RestockAllDialog
         alerts={(lowStockAlerts ?? []) as LowStockAlert[]}
         open={restockAllOpen}

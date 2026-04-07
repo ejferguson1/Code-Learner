@@ -11,6 +11,7 @@ import dashboardRouter from "./dashboard";
 import authRouter from "./auth";
 import adminRouter from "./admin";
 import invoicesRouter from "./invoices";
+import stripeRouter from "./stripe";
 
 const router: IRouter = Router();
 
@@ -26,5 +27,6 @@ router.use(ordersRouter);
 router.use(notificationsRouter);
 router.use(dashboardRouter);
 router.use(invoicesRouter);
+router.use(stripeRouter);
 
 export default router;

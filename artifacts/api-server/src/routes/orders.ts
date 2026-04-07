@@ -185,7 +185,8 @@ router.post("/orders", async (req, res): Promise<void> => {
     propertyId: parsed.data.propertyId,
   });
 
-  res.status(201).json(await buildOrderResponse(order, property.name));
+  const orderResponse = await buildOrderResponse(order, property.name);
+  res.status(201).json({ ...orderResponse, invoiceId: linkedInvoice.id });
 });
 
 router.patch("/orders/:id/status", async (req, res): Promise<void> => {

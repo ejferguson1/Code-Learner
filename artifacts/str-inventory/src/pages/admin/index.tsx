@@ -3,6 +3,7 @@ import { useLocation } from "wouter";
 import { PropertyInventoryPanel } from "./property-inventory-panel";
 import { SendRestockDialog } from "./send-restock-dialog";
 import { InvoicesTab } from "./invoices-tab";
+import { PaymentsTab } from "./payments-tab";
 import {
   useGetMe,
   useLogout,
@@ -46,7 +47,7 @@ import {
   ClipboardCheck, LogOut, Loader2, Mail, Plus, Trash2, Copy, Shield, User, Lock,
   BarChart3, Users, AlertTriangle, CheckCircle2, Clock, Package, ChevronDown, ChevronUp,
   Home, Key, ArrowLeft, Pencil, Building2, Search, Tag, DollarSign, Boxes, X, UserCheck,
-  ClipboardList, Eye, Send, Receipt,
+  ClipboardList, Eye, Send, Receipt, CreditCard,
 } from "lucide-react";
 import { format, formatDistanceToNow } from "date-fns";
 
@@ -1699,6 +1700,10 @@ export default function AdminDashboard() {
                 <Receipt className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                 Invoices
               </TabsTrigger>
+              <TabsTrigger value="payments" className="gap-1.5 text-xs sm:text-sm px-2.5 sm:px-4 whitespace-nowrap">
+                <CreditCard className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                Payments
+              </TabsTrigger>
               <TabsTrigger value="profile" className="gap-1.5 text-xs sm:text-sm px-2.5 sm:px-4 whitespace-nowrap">
                 <User className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                 Profile
@@ -1732,6 +1737,10 @@ export default function AdminDashboard() {
 
           <TabsContent value="invoices" className="mt-6">
             <InvoicesTab enabled={!!me?.authenticated} />
+          </TabsContent>
+
+          <TabsContent value="payments" className="mt-6">
+            <PaymentsTab enabled={!!me?.authenticated} />
           </TabsContent>
 
           <TabsContent value="profile" className="mt-6">
