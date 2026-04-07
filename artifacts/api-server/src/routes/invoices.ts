@@ -28,7 +28,7 @@ async function buildInvoiceResponse(invoice: typeof invoicesTable.$inferSelect, 
     0
   );
 
-  const displayNotes = invoice.notes?.replace(/\[order:\d+\]/g, "").trim() || null;
+  const displayNotes = invoice.notes?.replace(/\[order:\d+\]/g, "").replace(/\[tab:[^\]]+\]/g, "").trim() || null;
 
   return {
     id: invoice.id,

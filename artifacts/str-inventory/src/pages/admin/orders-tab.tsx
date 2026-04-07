@@ -12,76 +12,111 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { format, formatDistanceToNow } from "date-fns";
 import {
-  Package, CheckCircle2, Clock, Truck, X, Building2, ShoppingCart,
-  Loader2, ChevronDown, ChevronUp,
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from "@/components/ui/select";
+import {
+  Package, CheckCircle2, Clock, Truck, X, ShoppingCart,
+  Loader2, ChevronDown, ChevronUp, Receipt,
 } from "lucide-react";
 
+type OrderStatus = "pending" | "confirmed" | "delivered" | "cancelled";
+
+const STATUS_CONFIG: Record<OrderStatus, { label: string; color: string; icon: React.ReactNode }> = {
+  pending:   { label: "Pending",   color: "text-yellow-700 bg-yellow-50 border-yellow-200",  icon: <Clock className="h-3 w-3" /> },
+  confirmed: { label: "Confirmed", color: "text-blue-700 bg-blue-50 border-blue-200",        icon: <CheckCircle2 className="h-3 w-3" /> },
+  delivered: { label: "Delivered", color: "text-emerald-700 bg-emerald-50 border-emerald-200", icon: <Truck className="h-3 w-3" /> },
+  cancelled: { label: "Cancelled", color: "text-red-700 bg-red-50 border-red-200",           icon: <X className="h-3 w-3" /> },
+};
+
 function OrderStatusBadge({ status }: { status: string }) {
-  switch (status) {
-    case "pending":
-      return (
-        <span className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium bg-yellow-50 text-yellow-700 border-yellow-200">
-          <Clock className="h-3 w-3" /> Pending
-        </span>
-      );
-    case "confirmed":
-      return (
-        <span className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium bg-blue-50 text-blue-700 border-blue-200">
-          <CheckCircle2 className="h-3 w-3" /> Confirmed
-        </span>
-      );
-    case "delivered":
-      return (
-        <span className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium bg-emerald-50 text-emerald-700 border-emerald-200">
-          <Truck className="h-3 w-3" /> Delivered
-        </span>
-      );
-    case "cancelled":
-      return (
-        <span className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium bg-red-50 text-red-700 border-red-200">
-          <X className="h-3 w-3" /> Cancelled
-        </span>
-      );
-    default:
-      return <span className="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium bg-gray-100 text-gray-600">{status}</span>;
-  }
+  const cfg = STATUS_CONFIG[status as OrderStatus];
+  if (!cfg) return <span className="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium bg-gray-100 text-gray-600">{status}</span>;
+  return (
+    <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium ${cfg.color}`}>
+      {cfg.icon} {cfg.label}
+    </span>
+  );
 }
 
-function OrderRow({ order, onConfirm, onDeliver, confirming, delivering }: {
+function StatusDropdown({ orderId, currentStatus, onUpdate, loading }: {
+  orderId: number;
+  currentStatus: OrderStatus;
+  onUpdate: (id: number, status: OrderStatus) => void;
+  loading: boolean;
+}) {
+  return (
+    <div className="flex items-center gap-1.5" onClick={e => e.stopPropagation()}>
+      {loading ? (
+        <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+      ) : null}
+      <Select
+        value={currentStatus}
+        onValueChange={(val) => {
+          if (val !== currentStatus) onUpdate(orderId, val as OrderStatus);
+        }}
+        disabled={loading}
+      >
+        <SelectTrigger className="h-8 text-xs w-32 gap-1">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="pending">
+            <span className="flex items-center gap-1.5 text-yellow-700"><Clock className="h-3 w-3" /> Pending</span>
+          </SelectItem>
+          <SelectItem value="confirmed">
+            <span className="flex items-center gap-1.5 text-blue-700"><CheckCircle2 className="h-3 w-3" /> Confirmed</span>
+          </SelectItem>
+          <SelectItem value="delivered">
+            <span className="flex items-center gap-1.5 text-emerald-700"><Truck className="h-3 w-3" /> Delivered</span>
+          </SelectItem>
+          <SelectItem value="cancelled">
+            <span className="flex items-center gap-1.5 text-red-700"><X className="h-3 w-3" /> Cancelled</span>
+          </SelectItem>
+        </SelectContent>
+      </Select>
+    </div>
+  );
+}
+
+function OrderRow({ order, onUpdateStatus, updatingId }: {
   order: any;
-  onConfirm: (id: number) => void;
-  onDeliver: (id: number) => void;
-  confirming: boolean;
-  delivering: boolean;
+  onUpdateStatus: (id: number, status: OrderStatus) => void;
+  updatingId: number | null;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const isPending = order.status === "pending";
-  const isConfirmed = order.status === "confirmed";
+  const isUpdating = updatingId === order.id;
+
+  const iconBg =
+    order.status === "delivered" ? "bg-emerald-100" :
+    order.status === "confirmed" ? "bg-blue-100" :
+    order.status === "cancelled" ? "bg-red-100" : "bg-yellow-100";
+
+  const iconEl =
+    order.status === "delivered" ? <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" /> :
+    order.status === "confirmed" ? <Truck className="h-3.5 w-3.5 text-blue-600" /> :
+    order.status === "cancelled" ? <X className="h-3.5 w-3.5 text-red-600" /> :
+    <Clock className="h-3.5 w-3.5 text-yellow-600" />;
 
   return (
     <div className={`border rounded-lg bg-card overflow-hidden transition-all ${
-      isPending ? "border-yellow-200 bg-yellow-50/20" :
-      isConfirmed ? "border-blue-100" : ""
+      order.status === "pending" ? "border-yellow-200 bg-yellow-50/20" :
+      order.status === "confirmed" ? "border-blue-100" : ""
     }`}>
       <div
         className="flex items-center gap-3 px-4 py-3 cursor-pointer hover:bg-muted/30 transition-colors"
         onClick={() => setExpanded(e => !e)}
       >
-        <div className={`p-2 rounded-full flex-shrink-0 ${
-          order.status === "delivered" ? "bg-emerald-100" :
-          order.status === "confirmed" ? "bg-blue-100" :
-          order.status === "cancelled" ? "bg-red-100" : "bg-yellow-100"
-        }`}>
-          {order.status === "delivered" ? <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" /> :
-           order.status === "confirmed" ? <Truck className="h-3.5 w-3.5 text-blue-600" /> :
-           order.status === "cancelled" ? <X className="h-3.5 w-3.5 text-red-600" /> :
-           <Clock className="h-3.5 w-3.5 text-yellow-600" />}
-        </div>
+        <div className={`p-2 rounded-full flex-shrink-0 ${iconBg}`}>{iconEl}</div>
 
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
             <p className="font-medium text-sm">{order.propertyName}</p>
             <OrderStatusBadge status={order.status} />
+            {order.isTabInvoice && order.linkedInvoiceStatus && (
+              <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground border rounded-full px-2 py-0.5">
+                <Receipt className="h-2.5 w-2.5" /> On tab
+              </span>
+            )}
           </div>
           <p className="text-xs text-muted-foreground mt-0.5">
             Order #{order.id} · {order.items?.length ?? 0} item{(order.items?.length ?? 0) !== 1 ? "s" : ""}
@@ -93,29 +128,12 @@ function OrderRow({ order, onConfirm, onDeliver, confirming, delivering }: {
         <div className="flex items-center gap-2 flex-shrink-0">
           <p className="text-sm font-semibold">${order.totalPrice?.toFixed(2)}</p>
 
-          {isPending && (
-            <Button
-              size="sm"
-              className="gap-1.5 bg-blue-600 hover:bg-blue-700 text-white h-8 text-xs"
-              disabled={confirming}
-              onClick={e => { e.stopPropagation(); onConfirm(order.id); }}
-            >
-              {confirming ? <Loader2 className="h-3 w-3 animate-spin" /> : <CheckCircle2 className="h-3 w-3" />}
-              Confirm
-            </Button>
-          )}
-
-          {isConfirmed && (
-            <Button
-              size="sm"
-              className="gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white h-8 text-xs"
-              disabled={delivering}
-              onClick={e => { e.stopPropagation(); onDeliver(order.id); }}
-            >
-              {delivering ? <Loader2 className="h-3 w-3 animate-spin" /> : <Truck className="h-3 w-3" />}
-              Mark Delivered
-            </Button>
-          )}
+          <StatusDropdown
+            orderId={order.id}
+            currentStatus={order.status as OrderStatus}
+            onUpdate={onUpdateStatus}
+            loading={isUpdating}
+          />
 
           {expanded
             ? <ChevronUp className="h-4 w-4 text-muted-foreground" />
@@ -143,17 +161,37 @@ function OrderRow({ order, onConfirm, onDeliver, confirming, delivering }: {
               <span>Total</span>
               <span>${order.totalPrice?.toFixed(2)}</span>
             </div>
+
             {order.linkedInvoiceStatus && (
-              <p className="text-[11px] text-muted-foreground">
-                Invoice: <span className={`font-medium ${order.linkedInvoiceStatus === "paid" ? "text-emerald-600" : "text-amber-600"}`}>
-                  {order.linkedInvoiceStatus === "paid" ? "Paid" :
-                   order.linkedInvoiceStatus === "approved" ? "Awaiting payment" :
-                   order.linkedInvoiceStatus === "draft" ? "Pending acceptance" :
-                   order.linkedInvoiceStatus}
-                </span>
-              </p>
+              <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground pt-1">
+                <Receipt className="h-3 w-3" />
+                {order.isTabInvoice ? (
+                  <span>
+                    On billing tab ·{" "}
+                    <span className={`font-medium ${order.linkedInvoiceStatus === "paid" ? "text-emerald-600" : "text-amber-600"}`}>
+                      {order.linkedInvoiceStatus === "paid" ? "Paid" : "Awaiting payment"}
+                    </span>
+                    {order.linkedInvoiceDueDate && (
+                      <span className="ml-1 text-muted-foreground">
+                        (due {format(new Date(order.linkedInvoiceDueDate), "MMM d")})
+                      </span>
+                    )}
+                  </span>
+                ) : (
+                  <span>
+                    Invoice:{" "}
+                    <span className={`font-medium ${order.linkedInvoiceStatus === "paid" ? "text-emerald-600" : "text-amber-600"}`}>
+                      {order.linkedInvoiceStatus === "paid" ? "Paid" :
+                       order.linkedInvoiceStatus === "approved" ? "Awaiting payment" :
+                       order.linkedInvoiceStatus === "draft" ? "Pending acceptance" :
+                       order.linkedInvoiceStatus}
+                    </span>
+                  </span>
+                )}
+              </div>
             )}
-            <p className="text-[11px] text-muted-foreground pt-1">
+
+            <p className="text-[11px] text-muted-foreground">
               Placed {format(new Date(order.createdAt), "MMM d, yyyy 'at' h:mm a")}
             </p>
           </div>
@@ -172,35 +210,26 @@ export function OrdersTab({ enabled }: { enabled: boolean }) {
   const updateStatus = useUpdateOrderStatus();
 
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
-  const [confirmingId, setConfirmingId] = useState<number | null>(null);
-  const [deliveringId, setDeliveringId] = useState<number | null>(null);
+  const [updatingId, setUpdatingId] = useState<number | null>(null);
 
-  const handleConfirm = (id: number) => {
-    setConfirmingId(id);
+  const handleUpdateStatus = (id: number, status: OrderStatus) => {
+    setUpdatingId(id);
     updateStatus.mutate(
-      { id, data: { status: "confirmed" } },
+      { id, data: { status } },
       {
         onSuccess: () => {
           queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
-          toast({ title: "Order confirmed", description: "The manager has been notified." });
+          const label = STATUS_CONFIG[status]?.label ?? status;
+          const messages: Record<OrderStatus, string> = {
+            confirmed: "Manager has been notified.",
+            delivered: "Inventory updated. Order added to billing tab.",
+            pending: "Order moved back to pending.",
+            cancelled: "Order has been cancelled.",
+          };
+          toast({ title: `Order marked as ${label}`, description: messages[status] });
         },
-        onError: () => toast({ title: "Failed to confirm order", variant: "destructive" }),
-        onSettled: () => setConfirmingId(null),
-      }
-    );
-  };
-
-  const handleDeliver = (id: number) => {
-    setDeliveringId(id);
-    updateStatus.mutate(
-      { id, data: { status: "delivered" } },
-      {
-        onSuccess: () => {
-          queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
-          toast({ title: "Order marked as delivered", description: "Inventory updated. Manager can now pay the invoice." });
-        },
-        onError: () => toast({ title: "Failed to mark as delivered", variant: "destructive" }),
-        onSettled: () => setDeliveringId(null),
+        onError: () => toast({ title: "Failed to update order status", variant: "destructive" }),
+        onSettled: () => setUpdatingId(null),
       }
     );
   };
@@ -271,7 +300,7 @@ export function OrdersTab({ enabled }: { enabled: boolean }) {
                 All Orders
               </CardTitle>
               <CardDescription className="mt-0.5">
-                Confirm pending orders, then mark them as delivered once supplies are dropped off.
+                Use the status dropdown on each order to move it through the lifecycle. Delivered orders are automatically added to the property's billing tab.
               </CardDescription>
             </div>
           </div>
@@ -320,10 +349,8 @@ export function OrdersTab({ enabled }: { enabled: boolean }) {
                 <OrderRow
                   key={order.id}
                   order={order}
-                  onConfirm={handleConfirm}
-                  onDeliver={handleDeliver}
-                  confirming={confirmingId === order.id}
-                  delivering={deliveringId === order.id}
+                  onUpdateStatus={handleUpdateStatus}
+                  updatingId={updatingId}
                 />
               ))}
             </div>

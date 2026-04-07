@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { eq, sql, like } from "drizzle-orm";
+import { eq, sql, like, and, not } from "drizzle-orm";
 import {
   db,
   ordersTable,
@@ -21,6 +21,65 @@ import {
 } from "@workspace/api-zod";
 
 const router = Router();
+
+// ---------- Billing helpers ----------
+
+function getNextBillingDate(): Date {
+  const now = new Date();
+  const day = now.getDate();
+  const month = now.getMonth();
+  const year = now.getFullYear();
+  if (day <= 15) {
+    return new Date(year, month, 15, 23, 59, 59, 0);
+  }
+  // last day of current month
+  return new Date(year, month + 1, 0, 23, 59, 59, 0);
+}
+
+function getBillingPeriodKey(): string {
+  const d = getNextBillingDate();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+async function getOrCreateTabInvoice(propertyId: number, managerEmail: string | null) {
+  const periodKey = getBillingPeriodKey();
+  const tabTag = `[tab:${periodKey}]`;
+
+  // Find open tab for this property and billing period
+  const [existing] = await db
+    .select()
+    .from(invoicesTable)
+    .where(
+      and(
+        eq(invoicesTable.propertyId, propertyId),
+        like(invoicesTable.notes, `%${tabTag}%`),
+        not(eq(invoicesTable.status, "paid"))
+      )
+    )
+    .limit(1);
+
+  if (existing) return existing;
+
+  // Create a new tab invoice
+  const dueDate = getNextBillingDate();
+  const [tab] = await db
+    .insert(invoicesTable)
+    .values({
+      propertyId,
+      managerEmail,
+      status: "approved",
+      notes: tabTag,
+      dueDate,
+    })
+    .returning();
+
+  return tab;
+}
+
+// ---------- Response builder ----------
 
 async function buildOrderResponse(order: typeof ordersTable.$inferSelect, propertyName: string) {
   const items = await db
@@ -49,6 +108,8 @@ async function buildOrderResponse(order: typeof ordersTable.$inferSelect, proper
     })),
   };
 }
+
+// ---------- Routes ----------
 
 router.get("/orders", async (req, res): Promise<void> => {
   const params = ListOrdersQueryParams.safeParse(req.query);
@@ -84,16 +145,20 @@ router.get("/orders", async (req, res): Promise<void> => {
       .where(eq(orderItemsTable.orderId, order.id));
 
     const [linkedInvoice] = await db
-      .select({ id: invoicesTable.id, status: invoicesTable.status })
+      .select({ id: invoicesTable.id, status: invoicesTable.status, dueDate: invoicesTable.dueDate, notes: invoicesTable.notes })
       .from(invoicesTable)
       .where(like(invoicesTable.notes, `%[order:${order.id}]%`))
       .limit(1);
+
+    const isTabInvoice = linkedInvoice?.notes ? /\[tab:[^\]]+\]/.test(linkedInvoice.notes) : false;
 
     return {
       ...order,
       totalPrice: parseFloat(order.totalPrice as unknown as string),
       linkedInvoiceId: linkedInvoice?.id ?? null,
       linkedInvoiceStatus: linkedInvoice?.status ?? null,
+      linkedInvoiceDueDate: linkedInvoice?.dueDate ?? null,
+      isTabInvoice,
       items: items.map(i => ({
         marketplaceItemId: i.marketplaceItemId,
         itemName: i.itemName,
@@ -168,24 +233,6 @@ router.post("/orders", async (req, res): Promise<void> => {
     }
   }
 
-  // Auto-create a linked invoice (approved = manager already purchased) so admin can track it
-  const [linkedInvoice] = await db.insert(invoicesTable).values({
-    propertyId: parsed.data.propertyId,
-    managerEmail: property.managerEmail ?? null,
-    status: "approved",
-    notes: `[order:${order.id}]`,
-  }).returning();
-
-  await db.insert(invoiceItemsTable).values(
-    itemsWithPrices.map(i => ({
-      invoiceId: linkedInvoice.id,
-      amenityName: i.itemName,
-      marketplaceItemId: i.marketplaceItemId,
-      qty: i.quantity,
-      unitPrice: String(i.unitPrice),
-    }))
-  );
-
   const itemNames = itemsWithPrices.map(i => i.itemName).join(", ");
   await db.insert(notificationsTable).values({
     type: "order_placed",
@@ -194,7 +241,7 @@ router.post("/orders", async (req, res): Promise<void> => {
   });
 
   const orderResponse = await buildOrderResponse(order, property.name);
-  res.status(201).json({ ...orderResponse, invoiceId: linkedInvoice.id });
+  res.status(201).json(orderResponse);
 });
 
 router.patch("/orders/:id/status", async (req, res): Promise<void> => {
@@ -233,6 +280,7 @@ router.patch("/orders/:id/status", async (req, res): Promise<void> => {
     .where(eq(orderItemsTable.orderId, order.id));
 
   if (parsed.data.status === "delivered") {
+    // ---- 1. Deduct marketplace stock ----
     for (const item of orderItems) {
       const [mItem] = await db.select().from(marketplaceItemsTable).where(eq(marketplaceItemsTable.id, item.marketplaceItemId));
       if (mItem && mItem.stockQuantity !== null) {
@@ -245,11 +293,17 @@ router.patch("/orders/:id/status", async (req, res): Promise<void> => {
       }
     }
 
-    const deliveryItems: Array<{ amenityId: number; quantity: number }> = [];
+    // ---- 2. Update property inventory log ----
+    const deliveryItems: Array<{ amenityId: number; quantity: number; itemName: string; unitPrice: number }> = [];
     for (const item of orderItems) {
       const [mItem] = await db.select().from(marketplaceItemsTable).where(eq(marketplaceItemsTable.id, item.marketplaceItemId));
       if (mItem?.amenityId) {
-        deliveryItems.push({ amenityId: mItem.amenityId, quantity: item.quantity });
+        deliveryItems.push({
+          amenityId: mItem.amenityId,
+          quantity: item.quantity,
+          itemName: mItem.name,
+          unitPrice: parseFloat(mItem.price as unknown as string),
+        });
       }
     }
 
@@ -287,7 +341,7 @@ router.patch("/orders/:id/status", async (req, res): Promise<void> => {
       }
 
       if (mergedItems.length > 0) {
-        const itemNames = deliveryItems
+        const itemNamesLog = deliveryItems
           .map(d => {
             const amenity = amenities.find(a => a.id === d.amenityId);
             return amenity ? `${d.quantity}× ${amenity.name}` : null;
@@ -310,18 +364,55 @@ router.patch("/orders/:id/status", async (req, res): Promise<void> => {
 
         await db.insert(notificationsTable).values({
           type: "order_delivered",
-          message: `Order #${order.id} delivered to ${property.name}. Inventory updated: ${itemNames}`,
+          message: `Order #${order.id} delivered to ${property.name}. Inventory updated: ${itemNamesLog}`,
           propertyId: order.propertyId,
         });
       }
-    } else {
+    } else if (property) {
       await db.insert(notificationsTable).values({
         type: "order_delivered",
-        message: `Order #${order.id} for ${property?.name ?? ""} has been delivered`,
+        message: `Order #${order.id} for ${property.name} has been delivered`,
         propertyId: order.propertyId,
       });
     }
+
+    // ---- 3. Add to tab invoice ----
+    const fullOrderItems = await db
+      .select({
+        marketplaceItemId: orderItemsTable.marketplaceItemId,
+        quantity: orderItemsTable.quantity,
+        unitPrice: orderItemsTable.unitPrice,
+        itemName: marketplaceItemsTable.name,
+      })
+      .from(orderItemsTable)
+      .innerJoin(marketplaceItemsTable, eq(orderItemsTable.marketplaceItemId, marketplaceItemsTable.id))
+      .where(eq(orderItemsTable.orderId, order.id));
+
+    const tab = await getOrCreateTabInvoice(order.propertyId, property?.managerEmail ?? null);
+
+    // Append items to tab
+    await db.insert(invoiceItemsTable).values(
+      fullOrderItems.map(i => ({
+        invoiceId: tab.id,
+        amenityName: i.itemName,
+        marketplaceItemId: i.marketplaceItemId,
+        qty: i.quantity,
+        unitPrice: i.unitPrice as unknown as string,
+      }))
+    );
+
+    // Tag tab notes with this order ID for linking
+    const currentNotes = tab.notes ?? "";
+    const orderTag = ` [order:${order.id}]`;
+    if (!currentNotes.includes(orderTag.trim())) {
+      await db
+        .update(invoicesTable)
+        .set({ notes: currentNotes + orderTag })
+        .where(eq(invoicesTable.id, tab.id));
+    }
+
   } else if (parsed.data.status === "cancelled" && existingOrder.status !== "delivered") {
+    // Release pending quantities on cancel (only if not yet delivered)
     for (const item of orderItems) {
       const [mItem] = await db.select().from(marketplaceItemsTable).where(eq(marketplaceItemsTable.id, item.marketplaceItemId));
       if (mItem && mItem.stockQuantity !== null) {
