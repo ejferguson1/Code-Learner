@@ -151,9 +151,6 @@ export function Layout({ children }: { children: React.ReactNode }) {
               <Link href="/manager/properties" className={`transition-colors hover:text-foreground ${location.startsWith("/manager/properties") ? "text-foreground font-semibold" : "text-muted-foreground"}`}>
                 Properties
               </Link>
-              <Link href="/manager/inventory" className={`transition-colors hover:text-foreground ${location === "/manager/inventory" ? "text-foreground font-semibold" : "text-muted-foreground"}`}>
-                Inventory
-              </Link>
               <Link href="/manager/orders" className={`transition-colors hover:text-foreground ${location === "/manager/orders" ? "text-foreground font-semibold" : "text-muted-foreground"}`}>
                 Orders
               </Link>

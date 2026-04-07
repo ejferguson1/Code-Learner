@@ -437,7 +437,7 @@ export default function ManagerDashboard() {
               </div>
               <ArrowRight className="h-4 w-4 text-muted-foreground flex-shrink-0" />
             </Link>
-            <Link href="/manager/inventory" className="flex items-center p-3 border rounded-md hover:bg-muted/50 transition-colors">
+            <Link href="/manager/properties" className="flex items-center p-3 border rounded-md hover:bg-muted/50 transition-colors">
               <ClipboardList className="h-5 w-5 mr-3 text-primary flex-shrink-0" />
               <div className="flex-1 min-w-0">
                 <p className="font-medium text-sm">Inventory Logs</p>

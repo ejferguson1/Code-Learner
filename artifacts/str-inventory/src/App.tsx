@@ -9,7 +9,6 @@ import CleanerDashboard from "@/pages/cleaner";
 import ManagerDashboard from "@/pages/manager/dashboard";
 import PropertiesList from "@/pages/manager/properties";
 import PropertyDetail from "@/pages/manager/properties/detail";
-import InventoryHistory from "@/pages/manager/inventory";
 import Thresholds from "@/pages/manager/thresholds";
 import Marketplace from "@/pages/marketplace";
 import Orders from "@/pages/manager/orders";
@@ -85,14 +84,6 @@ function Router() {
         <ManagerGuard>
           <Layout>
             <PropertyDetail />
-          </Layout>
-        </ManagerGuard>
-      </Route>
-
-      <Route path="/manager/inventory">
-        <ManagerGuard>
-          <Layout>
-            <InventoryHistory />
           </Layout>
         </ManagerGuard>
       </Route>
