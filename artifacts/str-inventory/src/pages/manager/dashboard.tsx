@@ -18,7 +18,7 @@ import {
   Loader2, Send,
 } from "lucide-react";
 import { RestockDetailDialog } from "@/pages/notifications";
-import { Link, useLocation } from "wouter";
+import { Link } from "wouter";
 import { Skeleton } from "@/components/ui/skeleton";
 import { format, formatDistanceToNow } from "date-fns";
 import { useQueryClient } from "@tanstack/react-query";
@@ -34,145 +34,6 @@ interface LowStockAlert {
   marketplaceItemId?: number | null;
 }
 
-
-function AlertDetailDialog({
-  alert,
-  open,
-  onClose,
-}: {
-  alert: LowStockAlert | null;
-  open: boolean;
-  onClose: () => void;
-}) {
-  const { toast } = useToast();
-  const queryClient = useQueryClient();
-  const [, setLocation] = useLocation();
-  const createOrder = useCreateOrder();
-
-  const [declined, setDeclined] = useState(false);
-
-  const handleClose = () => {
-    setDeclined(false);
-    onClose();
-  };
-
-  if (!alert) return null;
-  const shortage = Math.max(1, alert.threshold - alert.currentQuantity);
-
-  const handlePlaceOrder = () => {
-    if (!alert.marketplaceItemId) {
-      queryClient.invalidateQueries({ queryKey: getGetLowStockAlertsQueryKey() });
-      queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
-      handleClose();
-      return;
-    }
-
-    createOrder.mutate(
-      { data: { propertyId: alert.propertyId, items: [{ marketplaceItemId: alert.marketplaceItemId, quantity: shortage }] } },
-      {
-        onSuccess: () => {
-          queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
-          queryClient.invalidateQueries({ queryKey: getGetLowStockAlertsQueryKey() });
-          queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
-          queryClient.invalidateQueries({ queryKey: getGetAdminInvoicesQueryKey() });
-          toast({ title: "Order placed!", description: "Once delivered, you can pay the invoice from your Orders page." });
-          handleClose();
-        },
-        onError: () => {
-          toast({ title: "Could not place order — please try again", variant: "destructive" });
-        },
-      }
-    );
-  };
-
-  return (
-    <Dialog open={open} onOpenChange={v => !v && handleClose()}>
-      <DialogContent className="sm:max-w-sm max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <div className="flex items-center gap-3 mb-1">
-            <div className={`p-2 rounded-full flex-shrink-0 ${declined ? "bg-muted" : "bg-destructive/10"}`}>
-              {declined
-                ? <X className="h-4 w-4 text-muted-foreground" />
-                : <AlertTriangle className="h-4 w-4 text-destructive" />
-              }
-            </div>
-            <div className="min-w-0">
-              <DialogTitle className="text-base leading-snug">Low Stock Alert</DialogTitle>
-              <DialogDescription className="text-xs mt-0.5">{alert.propertyName}</DialogDescription>
-            </div>
-          </div>
-        </DialogHeader>
-
-        {!declined && (
-          <div className="space-y-4">
-            <div className="rounded-lg border bg-muted/30 p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-semibold">{alert.amenityName}</span>
-                <Badge variant="destructive" className="text-xs">Low Stock</Badge>
-              </div>
-              <div className="grid grid-cols-3 gap-3 text-center">
-                <div className="rounded-md bg-background border p-2">
-                  <p className="text-lg font-bold text-destructive">{alert.currentQuantity}</p>
-                  <p className="text-[10px] text-muted-foreground">In Stock</p>
-                </div>
-                <div className="rounded-md bg-background border p-2">
-                  <p className="text-lg font-bold">{alert.threshold}</p>
-                  <p className="text-[10px] text-muted-foreground">Minimum</p>
-                </div>
-                <div className="rounded-md bg-background border p-2">
-                  <p className="text-lg font-bold text-amber-600">{shortage}</p>
-                  <p className="text-[10px] text-muted-foreground">Needed</p>
-                </div>
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              {alert.marketplaceItemId ? (
-                <Button
-                  className="w-full gap-2 bg-primary hover:bg-primary/90 text-white"
-                  onClick={handlePlaceOrder}
-                  disabled={createOrder.isPending}
-                >
-                  {createOrder.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShoppingCart className="h-4 w-4" />}
-                  Place Order
-                </Button>
-              ) : (
-                <Button className="w-full gap-2 bg-emerald-600 hover:bg-emerald-700 text-white" onClick={handleClose}>
-                  <CheckCircle2 className="h-4 w-4" />
-                  Acknowledged
-                </Button>
-              )}
-              <Button
-                variant="outline"
-                className="w-full gap-2 text-muted-foreground"
-                onClick={() => setDeclined(true)}
-              >
-                <X className="h-4 w-4" />
-                No thanks, I'll handle it
-              </Button>
-              <Button
-                variant="ghost"
-                className="w-full gap-2 text-xs text-muted-foreground"
-                onClick={() => { handleClose(); setLocation(`/manager/properties/${alert.propertyId}`); }}
-              >
-                <Building className="h-3.5 w-3.5" />
-                View Property Inventory
-              </Button>
-            </div>
-          </div>
-        )}
-
-        {/* Declined */}
-        {declined && (
-          <div className="space-y-4">
-            <p className="text-sm text-muted-foreground">Got it — you'll handle this one yourself. Stock will remain flagged until updated.</p>
-            <Button className="w-full" onClick={handleClose}>Close</Button>
-          </div>
-        )}
-      </DialogContent>
-    </Dialog>
-  );
-}
 
 function RestockAllDialog({
   alerts,
@@ -343,19 +204,16 @@ function getStatusBadge(status: string) {
 
 export default function ManagerDashboard() {
   const { toast } = useToast();
-  const [, setLocation] = useLocation();
   const { data: summary, isLoading: summaryLoading } = useGetDashboardSummary();
   const { data: lowStockAlerts, isLoading: alertsLoading } = useGetLowStockAlerts();
   const { data: orders, isLoading: ordersLoading } = useListOrders({});
   const { data: notifications } = useListNotifications();
 
-  const [selectedAlert, setSelectedAlert] = useState<LowStockAlert | null>(null);
-  const [dialogOpen, setDialogOpen] = useState(false);
   const [restockAllOpen, setRestockAllOpen] = useState(false);
   const [selectedRestockNotif, setSelectedRestockNotif] = useState<any | null>(null);
   const [restockDialogOpen, setRestockDialogOpen] = useState(false);
 
-  // Pending restock notifications: admin sent an offer, manager hasn't responded yet
+  // Pending restock notifications: admin sent an offer, manager hasn't responded yet (still draft)
   const pendingRestockNotifs = useMemo(() =>
     (notifications as any[] ?? []).filter(
       (n: any) => n.type === "restock_request" && n.invoiceStatus === "draft"
@@ -363,18 +221,26 @@ export default function ManagerDashboard() {
     [notifications]
   );
 
-  // Property IDs that already have a pending restock offer — hide their low stock alerts from Action Required
-  const pendingRestockPropertyIds = useMemo(() =>
-    new Set(pendingRestockNotifs.map((n: any) => n.propertyId)),
-    [pendingRestockNotifs]
-  );
+  // Property IDs where a restock has been offered (draft), accepted (approved), OR rejected —
+  // hide those low stock alerts since the decision has been recorded on the admin's Orders tab.
+  const coveredRestockPropertyIds = useMemo(() => {
+    const ids = new Set<number>();
+    for (const n of (notifications as any[] ?? [])) {
+      if (n.type !== "restock_request") continue;
+      const s = n.invoiceStatus;
+      if (s === "draft" || s === "approved" || s === "rejected") {
+        ids.add(n.propertyId);
+      }
+    }
+    return ids;
+  }, [notifications]);
 
-  // Low stock alerts not already covered by a pending restock offer
+  // Low stock alerts for properties with no restock offer in progress/decided
   const uncoveredAlerts = useMemo(() =>
     (lowStockAlerts ?? []).filter(
-      (a: any) => !pendingRestockPropertyIds.has(a.propertyId)
+      (a: any) => !coveredRestockPropertyIds.has(a.propertyId)
     ) as LowStockAlert[],
-    [lowStockAlerts, pendingRestockPropertyIds]
+    [lowStockAlerts, coveredRestockPropertyIds]
   );
 
   // Show success toast when returning from Stripe payment
@@ -388,11 +254,6 @@ export default function ManagerDashboard() {
       window.history.replaceState({}, "", url.toString());
     }
   }, []);
-
-  const openAlert = (alert: LowStockAlert) => {
-    setSelectedAlert(alert);
-    setDialogOpen(true);
-  };
 
   const recentOrders = orders?.slice(0, 5) ?? [];
 
@@ -528,38 +389,34 @@ export default function ManagerDashboard() {
                   </button>
                 ))}
 
-                {/* Uncovered low stock alerts */}
+                {/* Uncovered low stock alerts — informational only */}
                 {uncoveredAlerts.map((alert) => (
-                  <button
+                  <div
                     key={`${alert.propertyId}-${alert.amenityId}`}
-                    onClick={() => openAlert(alert as LowStockAlert)}
-                    className="w-full text-left flex items-center justify-between gap-3 p-3 border rounded-lg bg-card hover:bg-muted/40 hover:border-destructive/40 active:scale-[0.99] transition-all cursor-pointer group"
+                    className="w-full flex items-center gap-3 p-3 border rounded-lg bg-card"
                   >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="p-1.5 rounded-full bg-destructive/10 flex-shrink-0">
-                        <AlertTriangle className="h-3.5 w-3.5 text-destructive" />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="font-medium text-sm truncate">{alert.propertyName}</p>
-                        <div className="flex items-center gap-2 text-xs flex-wrap mt-0.5">
-                          <span className="text-destructive font-semibold">{alert.amenityName}</span>
-                          <span className="text-muted-foreground">
-                            {alert.currentQuantity} left · Min: {alert.threshold}
-                          </span>
-                          {alert.marketplaceItemId ? (
-                            <Badge className="text-[10px] h-4 px-1.5 bg-primary/10 text-primary border-primary/20 border">
-                              Orderable
-                            </Badge>
-                          ) : (
-                            <Badge variant="outline" className="text-[10px] h-4 px-1.5 text-muted-foreground">
-                              No supplier
-                            </Badge>
-                          )}
-                        </div>
+                    <div className="p-1.5 rounded-full bg-destructive/10 flex-shrink-0">
+                      <AlertTriangle className="h-3.5 w-3.5 text-destructive" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="font-medium text-sm truncate">{alert.propertyName}</p>
+                      <div className="flex items-center gap-2 text-xs flex-wrap mt-0.5">
+                        <span className="text-destructive font-semibold">{alert.amenityName}</span>
+                        <span className="text-muted-foreground">
+                          {alert.currentQuantity} left · Min: {alert.threshold}
+                        </span>
+                        {alert.marketplaceItemId ? (
+                          <Badge className="text-[10px] h-4 px-1.5 bg-primary/10 text-primary border-primary/20 border">
+                            Orderable
+                          </Badge>
+                        ) : (
+                          <Badge variant="outline" className="text-[10px] h-4 px-1.5 text-muted-foreground">
+                            No supplier
+                          </Badge>
+                        )}
                       </div>
                     </div>
-                    <ChevronRight className="h-4 w-4 text-muted-foreground flex-shrink-0 group-hover:text-foreground transition-colors" />
-                  </button>
+                  </div>
                 ))}
               </div>
             )}
@@ -661,12 +518,6 @@ export default function ManagerDashboard() {
           )}
         </CardContent>
       </Card>
-
-      <AlertDetailDialog
-        alert={selectedAlert}
-        open={dialogOpen}
-        onClose={() => setDialogOpen(false)}
-      />
 
       <RestockAllDialog
         alerts={(lowStockAlerts ?? []) as LowStockAlert[]}
