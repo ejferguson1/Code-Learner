@@ -17,7 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import {
   Bell, Package, AlertTriangle, CheckCircle2, Clock, ArrowLeft,
-  Send, Loader2, X, ShoppingCart, ChevronRight,
+  Send, Loader2, X, ShoppingCart, ChevronRight, DollarSign,
 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -25,8 +25,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { Link } from "wouter";
 import { useRole } from "@/hooks/use-role";
+import { Separator } from "@/components/ui/separator";
 
-function RestockDetailDialog({
+export function RestockDetailDialog({
   notif,
   open,
   onClose,
@@ -42,15 +43,39 @@ function RestockDetailDialog({
 
   const [accepting, setAccepting] = useState(false);
 
+  // Use items from the notification if already enriched; otherwise fall back to fetching
+  const enrichedItems: any[] = notif.invoiceItems ?? [];
+  const enrichedSubtotal: number = notif.invoiceSubtotal ?? 0;
+  const enrichedStatus: string | null = notif.invoiceStatus ?? null;
+
+  const needsFetch = enrichedItems.length === 0 && !!notif.invoiceId;
   const { data: invoices } = useGetManagerInvoices(
     { propertyId: notif.propertyId },
-    { query: { enabled: open && !!notif.propertyId && !!notif.invoiceId } }
+    { query: { enabled: open && needsFetch && !!notif.propertyId && !!notif.invoiceId } }
   );
 
-  const invoice = invoices?.find((i: any) => i.id === notif.invoiceId);
-  const isDraft = invoice?.status === "draft";
-  const isApproved = invoice?.status === "approved" || invoice?.status === "paid";
-  const isRejected = invoice?.status === "rejected";
+  const invoice = needsFetch ? invoices?.find((i: any) => i.id === notif.invoiceId) : null;
+
+  const items: { amenityName: string; qty: number; unitPrice: number }[] =
+    enrichedItems.length > 0
+      ? enrichedItems
+      : (invoice?.items ?? []).map((i: any) => ({
+          amenityName: i.amenityName,
+          qty: i.qty,
+          unitPrice: parseFloat(i.unitPrice ?? 0),
+        }));
+
+  const subtotal =
+    enrichedSubtotal > 0
+      ? enrichedSubtotal
+      : invoice
+      ? parseFloat(invoice.subtotal ?? 0)
+      : 0;
+
+  const status = enrichedStatus ?? invoice?.status ?? null;
+  const isDraft = status === "draft";
+  const isApproved = status === "approved" || status === "paid";
+  const isRejected = status === "rejected";
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: getListNotificationsQueryKey() });
@@ -119,7 +144,7 @@ function RestockDetailDialog({
             </div>
             <div className="min-w-0">
               <DialogTitle className="text-base leading-snug">
-                {`Low Stock Alert — ${notif.propertyName}`}
+                {`Restock Offer — ${notif.propertyName}`}
               </DialogTitle>
               <DialogDescription className="text-xs mt-0.5">
                 {formatDistanceToNow(new Date(notif.createdAt), { addSuffix: true })}
@@ -140,15 +165,17 @@ function RestockDetailDialog({
             </Badge>
           )}
 
-          {!isApproved && !isRejected && (
-            <p className="text-sm text-muted-foreground">The following items are running low at this property.</p>
+          {isDraft && (
+            <p className="text-sm text-muted-foreground">
+              Your admin has offered to restock the following items. Review the pricing and accept or decline below.
+            </p>
           )}
 
-          {invoice ? (
+          {/* Item list */}
+          {items.length > 0 ? (
             <div className="rounded-lg border overflow-hidden divide-y">
-              {invoice.items.map((item: any, i: number) => {
-                const unitPrice = parseFloat(item.unitPrice ?? 0);
-                const lineTotal = unitPrice > 0 ? unitPrice * item.qty : null;
+              {items.map((item, i) => {
+                const lineTotal = item.unitPrice > 0 ? item.unitPrice * item.qty : null;
                 return (
                   <div key={i} className="flex items-center justify-between px-3 py-2.5 bg-card text-sm">
                     <div className="flex items-center gap-2 min-w-0">
@@ -156,7 +183,7 @@ function RestockDetailDialog({
                       <div className="min-w-0">
                         <p className="font-medium truncate">{item.amenityName}</p>
                         <p className="text-[11px] text-muted-foreground">
-                          Qty: {item.qty}{unitPrice > 0 ? ` · $${unitPrice.toFixed(2)} ea` : ""}
+                          Qty: {item.qty}{item.unitPrice > 0 ? ` · $${item.unitPrice.toFixed(2)} ea` : ""}
                         </p>
                       </div>
                     </div>
@@ -169,7 +196,7 @@ function RestockDetailDialog({
               <div className="flex items-center justify-between px-3 py-2.5 bg-muted/40">
                 <span className="text-xs font-medium text-muted-foreground">Estimated total</span>
                 <span className="font-bold text-sm">
-                  {invoice.subtotal > 0 ? `$${parseFloat(invoice.subtotal).toFixed(2)}` : "—"}
+                  {subtotal > 0 ? `$${subtotal.toFixed(2)}` : "—"}
                 </span>
               </div>
             </div>
@@ -179,9 +206,9 @@ function RestockDetailDialog({
             </div>
           )}
 
-          {invoice?.notes && (
-            <p className="text-xs text-muted-foreground italic px-1">Note: {invoice.notes}</p>
-          )}
+          <p className="text-xs text-muted-foreground px-1">
+            If accepted, the cost will be added to your billing tab and due on the next billing date (15th or end of month).
+          </p>
 
           {canAct && (
             <div className="flex flex-col gap-2 pt-1">
@@ -211,7 +238,7 @@ function RestockDetailDialog({
                 <CheckCircle2 className="h-3.5 w-3.5" />
                 Restock accepted — we're on it!
               </p>
-              <p className="text-emerald-600">Once supplies are delivered, you'll see a <strong>Pay Invoice</strong> button on your Orders page.</p>
+              <p className="text-emerald-600">Once supplies are delivered, the cost will appear on your billing tab in the Orders page.</p>
             </div>
           )}
           {isRejected && (
@@ -226,23 +253,16 @@ function RestockDetailDialog({
   );
 }
 
-function RestockInvoiceCard({
-  notif,
-}: {
-  notif: any;
-}) {
+function RestockInvoiceCard({ notif }: { notif: any }) {
   const [open, setOpen] = useState(false);
 
-  const { data: invoices } = useGetManagerInvoices(
-    { propertyId: notif.propertyId },
-    { query: { enabled: !!notif.propertyId && !!notif.invoiceId } }
-  );
+  const items: { amenityName: string; qty: number; unitPrice: number }[] = notif.invoiceItems ?? [];
+  const subtotal: number = notif.invoiceSubtotal ?? 0;
+  const status: string | null = notif.invoiceStatus ?? null;
 
-  const invoice = invoices?.find((i: any) => i.id === notif.invoiceId);
-  const isApproved = invoice?.status === "approved" || invoice?.status === "paid";
-  const isRejected = invoice?.status === "rejected";
-  const isDraft = invoice?.status === "draft";
-  const itemCount = invoice?.items?.length ?? 0;
+  const isApproved = status === "approved" || status === "paid";
+  const isRejected = status === "rejected";
+  const isDraft = status === "draft" || status == null;
 
   return (
     <>
@@ -256,7 +276,8 @@ function RestockInvoiceCard({
         }`}
         onClick={() => setOpen(true)}
       >
-        <CardContent className="p-4">
+        <CardContent className="p-4 space-y-3">
+          {/* Header row */}
           <div className="flex items-center gap-3">
             <div className={`p-2 rounded-full flex-shrink-0 ${isApproved ? "bg-emerald-100" : isRejected ? "bg-muted" : "bg-amber-100"}`}>
               <AlertTriangle className={`h-4 w-4 ${isApproved ? "text-emerald-600" : isRejected ? "text-muted-foreground" : "text-amber-600"}`} />
@@ -265,35 +286,26 @@ function RestockInvoiceCard({
             <div className="flex-1 min-w-0">
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <p className="font-semibold text-sm text-foreground">
-                  Low Stock Alert — {notif.propertyName}
+                  Restock Offer — {notif.propertyName}
                 </p>
                 <span className="text-xs text-muted-foreground whitespace-nowrap">
                   {formatDistanceToNow(new Date(notif.createdAt), { addSuffix: true })}
                 </span>
               </div>
-
               <div className="flex items-center gap-2 mt-1 flex-wrap">
-                {itemCount > 0 && (
-                  <span className="text-xs text-muted-foreground">
-                    {itemCount} item{itemCount !== 1 ? "s" : ""} low
-                    {invoice?.subtotal > 0 ? ` · $${invoice.subtotal.toFixed(2)}` : ""}
-                  </span>
-                )}
                 {isApproved && (
                   <Badge className="text-[10px] h-4 px-1.5 bg-emerald-100 text-emerald-700 border-emerald-200 border gap-0.5">
-                    <CheckCircle2 className="h-2.5 w-2.5" />
-                    Accepted
+                    <CheckCircle2 className="h-2.5 w-2.5" /> Accepted
                   </Badge>
                 )}
                 {isRejected && (
                   <Badge variant="outline" className="text-[10px] h-4 px-1.5 text-muted-foreground gap-0.5">
-                    <X className="h-2.5 w-2.5" />
-                    Declined
+                    <X className="h-2.5 w-2.5" /> Declined
                   </Badge>
                 )}
                 {isDraft && !notif.read && (
                   <Badge className="text-[10px] h-4 px-1.5 bg-amber-100 text-amber-700 border-amber-200 border gap-0.5">
-                    Action needed
+                    Response needed
                   </Badge>
                 )}
               </div>
@@ -301,12 +313,57 @@ function RestockInvoiceCard({
 
             <ChevronRight className="h-4 w-4 text-muted-foreground flex-shrink-0" />
           </div>
+
+          {/* Inline item list — visible on the card */}
+          {items.length > 0 && (
+            <>
+              <Separator />
+              <div className="space-y-1.5">
+                {items.map((item, i) => {
+                  const lineTotal = item.unitPrice > 0 ? item.unitPrice * item.qty : null;
+                  return (
+                    <div key={i} className="flex items-center justify-between text-sm">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Package className="h-3 w-3 text-muted-foreground flex-shrink-0" />
+                        <span className="truncate text-foreground font-medium">{item.amenityName}</span>
+                        <span className="text-muted-foreground text-xs flex-shrink-0">
+                          ×{item.qty}{item.unitPrice > 0 ? ` @ $${item.unitPrice.toFixed(2)}` : ""}
+                        </span>
+                      </div>
+                      {lineTotal !== null && (
+                        <span className="font-semibold text-xs ml-2 flex-shrink-0">${lineTotal.toFixed(2)}</span>
+                      )}
+                    </div>
+                  );
+                })}
+                <div className="flex items-center justify-between pt-1 border-t">
+                  <span className="text-xs text-muted-foreground font-medium flex items-center gap-1">
+                    <DollarSign className="h-3 w-3" />Estimated total
+                  </span>
+                  <span className="text-sm font-bold">
+                    {subtotal > 0 ? `$${subtotal.toFixed(2)}` : "—"}
+                  </span>
+                </div>
+              </div>
+            </>
+          )}
         </CardContent>
       </Card>
 
       <RestockDetailDialog notif={notif} open={open} onClose={() => setOpen(false)} />
     </>
   );
+}
+
+function getIcon(type: string) {
+  switch (type) {
+    case "low_stock": return <AlertTriangle className="h-5 w-5 text-destructive" />;
+    case "restock_request": return <Send className="h-5 w-5 text-amber-600" />;
+    case "order_placed": return <Package className="h-5 w-5 text-primary" />;
+    case "order_confirmed": return <Clock className="h-5 w-5 text-yellow-500" />;
+    case "order_delivered": return <CheckCircle2 className="h-5 w-5 text-green-600" />;
+    default: return <Bell className="h-5 w-5 text-muted-foreground" />;
+  }
 }
 
 export default function Notifications() {
@@ -326,17 +383,6 @@ export default function Notifications() {
         toast({ title: "Failed to update notification", variant: "destructive" });
       }
     });
-  };
-
-  const getIcon = (type: string) => {
-    switch (type) {
-      case "low_stock": return <AlertTriangle className="h-5 w-5 text-destructive" />;
-      case "restock_request": return <Send className="h-5 w-5 text-amber-600" />;
-      case "order_placed": return <Package className="h-5 w-5 text-primary" />;
-      case "order_confirmed": return <Clock className="h-5 w-5 text-yellow-500" />;
-      case "order_delivered": return <CheckCircle2 className="h-5 w-5 text-green-600" />;
-      default: return <Bell className="h-5 w-5 text-muted-foreground" />;
-    }
   };
 
   if (isLoading) {

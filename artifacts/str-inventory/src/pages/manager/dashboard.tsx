@@ -1,10 +1,12 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import {
   useGetDashboardSummary, useGetLowStockAlerts, useListOrders, useCreateOrder,
+  useListNotifications,
   getListOrdersQueryKey,
   getGetLowStockAlertsQueryKey,
   getGetDashboardSummaryQueryKey,
   getGetAdminInvoicesQueryKey,
+  getListNotificationsQueryKey,
 } from "@workspace/api-client-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -13,8 +15,9 @@ import { Button } from "@/components/ui/button";
 import {
   Building, Package, ClipboardList, AlertTriangle, ArrowRight,
   ShoppingCart, ChevronRight, CheckCircle2, Clock, Truck, X,
-  Loader2,
+  Loader2, Send,
 } from "lucide-react";
+import { RestockDetailDialog } from "@/pages/notifications";
 import { Link, useLocation } from "wouter";
 import { Skeleton } from "@/components/ui/skeleton";
 import { format, formatDistanceToNow } from "date-fns";
@@ -344,10 +347,35 @@ export default function ManagerDashboard() {
   const { data: summary, isLoading: summaryLoading } = useGetDashboardSummary();
   const { data: lowStockAlerts, isLoading: alertsLoading } = useGetLowStockAlerts();
   const { data: orders, isLoading: ordersLoading } = useListOrders({});
+  const { data: notifications } = useListNotifications();
 
   const [selectedAlert, setSelectedAlert] = useState<LowStockAlert | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [restockAllOpen, setRestockAllOpen] = useState(false);
+  const [selectedRestockNotif, setSelectedRestockNotif] = useState<any | null>(null);
+  const [restockDialogOpen, setRestockDialogOpen] = useState(false);
+
+  // Pending restock notifications: admin sent an offer, manager hasn't responded yet
+  const pendingRestockNotifs = useMemo(() =>
+    (notifications as any[] ?? []).filter(
+      (n: any) => n.type === "restock_request" && n.invoiceStatus === "draft"
+    ),
+    [notifications]
+  );
+
+  // Property IDs that already have a pending restock offer — hide their low stock alerts from Action Required
+  const pendingRestockPropertyIds = useMemo(() =>
+    new Set(pendingRestockNotifs.map((n: any) => n.propertyId)),
+    [pendingRestockNotifs]
+  );
+
+  // Low stock alerts not already covered by a pending restock offer
+  const uncoveredAlerts = useMemo(() =>
+    (lowStockAlerts ?? []).filter(
+      (a: any) => !pendingRestockPropertyIds.has(a.propertyId)
+    ) as LowStockAlert[],
+    [lowStockAlerts, pendingRestockPropertyIds]
+  );
 
   // Show success toast when returning from Stripe payment
   useEffect(() => {
@@ -445,9 +473,9 @@ export default function ManagerDashboard() {
             <div className="flex items-start justify-between gap-3">
               <div>
                 <CardTitle>Action Required</CardTitle>
-                <p className="text-sm text-muted-foreground mt-1">Tap any alert to see details and reorder options</p>
+                <p className="text-sm text-muted-foreground mt-1">Tap any item to see details and take action</p>
               </div>
-              {lowStockAlerts && lowStockAlerts.length > 0 && (
+              {uncoveredAlerts.length > 0 && (
                 <Button
                   size="sm"
                   className="gap-1.5 bg-primary hover:bg-primary/90 text-white flex-shrink-0"
@@ -460,9 +488,48 @@ export default function ManagerDashboard() {
             </div>
           </CardHeader>
           <CardContent>
-            {lowStockAlerts && lowStockAlerts.length > 0 ? (
+            {pendingRestockNotifs.length === 0 && uncoveredAlerts.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-8 text-center text-muted-foreground">
+                <div className="h-12 w-12 rounded-full bg-muted flex items-center justify-center mb-4">
+                  <CheckCircle2 className="h-6 w-6 text-emerald-500" />
+                </div>
+                <p className="text-sm font-medium">All properties are fully stocked</p>
+                <p className="text-xs mt-1">No action needed right now.</p>
+              </div>
+            ) : (
               <div className="space-y-2">
-                {lowStockAlerts.map((alert) => (
+                {/* Pending restock offers from admin — respond to accept or decline */}
+                {pendingRestockNotifs.map((notif: any) => (
+                  <button
+                    key={`restock-${notif.id}`}
+                    onClick={() => { setSelectedRestockNotif(notif); setRestockDialogOpen(true); }}
+                    className="w-full text-left flex items-center justify-between gap-3 p-3 border border-amber-200 rounded-lg bg-amber-50/40 hover:bg-amber-50 hover:border-amber-300 active:scale-[0.99] transition-all cursor-pointer group"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="p-1.5 rounded-full bg-amber-100 flex-shrink-0">
+                        <Send className="h-3.5 w-3.5 text-amber-600" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <p className="font-medium text-sm truncate">{notif.propertyName}</p>
+                          <Badge className="text-[10px] h-4 px-1.5 bg-amber-100 text-amber-700 border-amber-200 border gap-0.5 flex-shrink-0">
+                            Restock offered
+                          </Badge>
+                        </div>
+                        <p className="text-xs text-muted-foreground mt-0.5">
+                          {notif.invoiceItems?.length > 0
+                            ? `${notif.invoiceItems.length} item${notif.invoiceItems.length !== 1 ? "s" : ""}${notif.invoiceSubtotal > 0 ? ` · est. $${notif.invoiceSubtotal.toFixed(2)}` : ""} — tap to accept or decline`
+                            : "Admin is offering to restock — tap to respond"
+                          }
+                        </p>
+                      </div>
+                    </div>
+                    <ChevronRight className="h-4 w-4 text-amber-400 flex-shrink-0 group-hover:text-amber-600 transition-colors" />
+                  </button>
+                ))}
+
+                {/* Uncovered low stock alerts */}
+                {uncoveredAlerts.map((alert) => (
                   <button
                     key={`${alert.propertyId}-${alert.amenityId}`}
                     onClick={() => openAlert(alert as LowStockAlert)}
@@ -494,14 +561,6 @@ export default function ManagerDashboard() {
                     <ChevronRight className="h-4 w-4 text-muted-foreground flex-shrink-0 group-hover:text-foreground transition-colors" />
                   </button>
                 ))}
-              </div>
-            ) : (
-              <div className="flex flex-col items-center justify-center py-8 text-center text-muted-foreground">
-                <div className="h-12 w-12 rounded-full bg-muted flex items-center justify-center mb-4">
-                  <CheckCircle2 className="h-6 w-6 text-emerald-500" />
-                </div>
-                <p className="text-sm font-medium">All properties are fully stocked</p>
-                <p className="text-xs mt-1">No action needed right now.</p>
               </div>
             )}
           </CardContent>
@@ -614,6 +673,14 @@ export default function ManagerDashboard() {
         open={restockAllOpen}
         onClose={() => setRestockAllOpen(false)}
       />
+
+      {selectedRestockNotif && (
+        <RestockDetailDialog
+          notif={selectedRestockNotif}
+          open={restockDialogOpen}
+          onClose={() => { setRestockDialogOpen(false); setSelectedRestockNotif(null); }}
+        />
+      )}
     </div>
   );
 }
