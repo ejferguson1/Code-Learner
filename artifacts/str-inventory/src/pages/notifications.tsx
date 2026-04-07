@@ -8,6 +8,8 @@ import {
   getListNotificationsQueryKey,
   getGetDashboardSummaryQueryKey,
   getGetManagerInvoicesQueryKey,
+  getGetLowStockAlertsQueryKey,
+  getGetAdminInvoicesQueryKey,
 } from "@workspace/api-client-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -66,6 +68,8 @@ function RestockDetailDialog({
     queryClient.invalidateQueries({ queryKey: getListNotificationsQueryKey() });
     queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
     queryClient.invalidateQueries({ queryKey: getGetManagerInvoicesQueryKey({ propertyId: notif.propertyId }) });
+    queryClient.invalidateQueries({ queryKey: getGetLowStockAlertsQueryKey() });
+    queryClient.invalidateQueries({ queryKey: getGetAdminInvoicesQueryKey() });
   };
 
   const handleClose = () => {

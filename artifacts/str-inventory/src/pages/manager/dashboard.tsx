@@ -2,6 +2,9 @@ import { useState } from "react";
 import {
   useGetDashboardSummary, useGetLowStockAlerts, useListOrders, useCreateOrder,
   getListOrdersQueryKey,
+  getGetLowStockAlertsQueryKey,
+  getGetDashboardSummaryQueryKey,
+  getGetAdminInvoicesQueryKey,
 } from "@workspace/api-client-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -88,6 +91,9 @@ function AlertDetailDialog({
         {
           onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
+            queryClient.invalidateQueries({ queryKey: getGetLowStockAlertsQueryKey() });
+            queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
+            queryClient.invalidateQueries({ queryKey: getGetAdminInvoicesQueryKey() });
             setStep("done");
           },
           onError: () => {
@@ -97,6 +103,8 @@ function AlertDetailDialog({
       );
     } else {
       // No marketplace item — just record acceptance
+      queryClient.invalidateQueries({ queryKey: getGetLowStockAlertsQueryKey() });
+      queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
       setStep("done");
     }
   };
@@ -351,6 +359,9 @@ function RestockAllDialog({
     }
 
     queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
+    queryClient.invalidateQueries({ queryKey: getGetLowStockAlertsQueryKey() });
+    queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
+    queryClient.invalidateQueries({ queryKey: getGetAdminInvoicesQueryKey() });
     setOrderCount(succeeded);
 
     if (succeeded === 0) {
