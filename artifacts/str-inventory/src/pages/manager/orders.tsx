@@ -17,17 +17,17 @@ import { Button } from "@/components/ui/button";
 import { Link } from "wouter";
 import { useToast } from "@/hooks/use-toast";
 
-async function createStripeCheckout(invoiceId: number): Promise<string> {
+async function createStripeCheckoutBulk(invoiceIds: number[]): Promise<string> {
   const origin = window.location.origin;
   const base = import.meta.env.BASE_URL?.replace(/\/$/, "") ?? "";
   const successUrl = `${origin}${base}/manager/orders?payment_success=1`;
   const cancelUrl = `${origin}${base}/manager/orders`;
 
-  const res = await fetch(`/api/stripe/invoices/${invoiceId}/checkout`, {
+  const res = await fetch(`/api/stripe/bulk-checkout`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "include",
-    body: JSON.stringify({ successUrl, cancelUrl }),
+    body: JSON.stringify({ invoiceIds, successUrl, cancelUrl }),
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
@@ -87,7 +87,7 @@ function getCurrentBillingPeriodEnd(): Date {
 export default function Orders() {
   const { toast } = useToast();
   const [propertyIdFilter, setPropertyIdFilter] = useState<string>("all");
-  const [payingInvoiceId, setPayingInvoiceId] = useState<number | null>(null);
+  const [payingPeriod, setPayingPeriod] = useState(false);
 
   const { data: properties, isLoading: propsLoading } = useListProperties();
   const queryParams = propertyIdFilter !== "all" ? { propertyId: Number(propertyIdFilter) } : {};
@@ -146,13 +146,13 @@ export default function Orders() {
     return s;
   }, [orders]);
 
-  const handlePayTab = async (invoiceId: number) => {
-    setPayingInvoiceId(invoiceId);
+  const handlePayPeriod = async (invoiceIds: number[]) => {
+    setPayingPeriod(true);
     try {
-      const url = await createStripeCheckout(invoiceId);
+      const url = await createStripeCheckoutBulk(invoiceIds);
       window.location.href = url;
     } catch (err: any) {
-      setPayingInvoiceId(null);
+      setPayingPeriod(false);
       toast({ title: "Payment setup failed", description: err.message, variant: "destructive" });
     }
   };
@@ -224,31 +224,28 @@ export default function Orders() {
                 </div>
                 {/* Divider */}
                 <div className="border-t" />
-                {/* One row per property invoice */}
+                {/* One row per property — amounts only */}
                 <div className="space-y-2">
-                  {currentAndOverdueTabs.map(tab => {
-                    const paying = payingInvoiceId === tab.invoiceId;
-                    return (
-                      <div key={tab.invoiceId} className="flex items-center justify-between gap-3">
-                        <div className="min-w-0">
-                          <p className="text-sm font-medium truncate">{tab.propertyName}</p>
-                          <p className="text-[11px] text-muted-foreground">{tab.orderIds.length} order{tab.orderIds.length !== 1 ? "s" : ""}</p>
-                        </div>
-                        <div className="flex items-center gap-2 flex-shrink-0">
-                          <span className="text-sm font-semibold">${tab.total.toFixed(2)}</span>
-                          <Button
-                            size="sm"
-                            className="h-8 gap-1.5 px-3"
-                            disabled={paying}
-                            onClick={() => handlePayTab(tab.invoiceId)}
-                          >
-                            {paying ? <Loader2 className="h-3 w-3 animate-spin" /> : <CreditCard className="h-3 w-3" />}
-                            {paying ? "Redirecting…" : "Pay"}
-                          </Button>
-                        </div>
+                  {currentAndOverdueTabs.map(tab => (
+                    <div key={tab.invoiceId} className="flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium truncate">{tab.propertyName}</p>
+                        <p className="text-[11px] text-muted-foreground">{tab.orderIds.length} order{tab.orderIds.length !== 1 ? "s" : ""}</p>
                       </div>
-                    );
-                  })}
+                      <span className="text-sm font-semibold flex-shrink-0">${tab.total.toFixed(2)}</span>
+                    </div>
+                  ))}
+                </div>
+                {/* Single pay button for the whole period */}
+                <div className="border-t pt-3">
+                  <Button
+                    className="w-full gap-2 h-10"
+                    disabled={payingPeriod}
+                    onClick={() => handlePayPeriod(currentAndOverdueTabs.map(t => t.invoiceId))}
+                  >
+                    {payingPeriod ? <Loader2 className="h-4 w-4 animate-spin" /> : <CreditCard className="h-4 w-4" />}
+                    {payingPeriod ? "Redirecting to payment…" : `Pay $${periodTotal.toFixed(2)}`}
+                  </Button>
                 </div>
               </CardContent>
             </Card>
