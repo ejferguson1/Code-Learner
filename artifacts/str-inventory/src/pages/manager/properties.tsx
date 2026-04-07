@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   useListProperties,
   useCreateProperty,
@@ -8,28 +8,28 @@ import {
   getGetDashboardSummaryQueryKey,
 } from "@workspace/api-client-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Plus, Trash2, ExternalLink, Loader2, Building2, ClipboardList } from "lucide-react";
+import {
+  Plus, Trash2, ExternalLink, Loader2, Building2,
+  MapPin, User, CalendarDays, ClipboardList,
+} from "lucide-react";
 import { Link } from "wouter";
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 
-type InternalTab = "properties" | "inventory";
-
 export default function PropertiesAndInventory() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const [activeTab, setActiveTab] = useState<InternalTab>("properties");
 
   const { data: properties, isLoading: propsLoading } = useListProperties();
+  const { data: allLogs, isLoading: logsLoading } = useListInventoryLogs({});
+
   const createProperty = useCreateProperty();
   const deleteProperty = useDeleteProperty();
 
@@ -41,9 +41,17 @@ export default function PropertiesAndInventory() {
     managerEmail: "",
   });
 
-  const [propertyIdFilter, setPropertyIdFilter] = useState<string>("all");
-  const queryParams = propertyIdFilter !== "all" ? { propertyId: Number(propertyIdFilter) } : {};
-  const { data: logs, isLoading: logsLoading } = useListInventoryLogs(queryParams);
+  // Latest log per property (keyed by propertyId)
+  const latestLogByProperty = useMemo(() => {
+    const map = new Map<number, (typeof allLogs extends (infer T)[] | undefined ? T : never)>();
+    for (const log of allLogs ?? []) {
+      const existing = map.get(log.propertyId);
+      if (!existing || new Date(log.submittedAt) > new Date(existing.submittedAt)) {
+        map.set(log.propertyId, log);
+      }
+    }
+    return map;
+  }, [allLogs]);
 
   const handleAddProperty = () => {
     if (!formData.name || !formData.address) {
@@ -64,8 +72,8 @@ export default function PropertiesAndInventory() {
     });
   };
 
-  const handleDelete = (id: number) => {
-    if (confirm("Are you sure you want to remove this property?")) {
+  const handleDelete = (id: number, name: string) => {
+    if (confirm(`Remove "${name}"? This cannot be undone.`)) {
       deleteProperty.mutate({ id }, {
         onSuccess: () => {
           toast({ title: "Property removed" });
@@ -76,252 +84,201 @@ export default function PropertiesAndInventory() {
     }
   };
 
+  const isLoading = propsLoading || logsLoading;
+
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Properties & Inventory</h1>
-        <p className="text-muted-foreground text-sm mt-1">Manage your rental units and review stock check history.</p>
+      {/* Header */}
+      <div className="flex items-center justify-between gap-4 flex-wrap">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Properties & Inventory</h1>
+          <p className="text-muted-foreground text-sm mt-0.5">Current stock levels for each rental unit.</p>
+        </div>
+        <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
+          <DialogTrigger asChild>
+            <Button className="gap-2">
+              <Plus className="h-4 w-4" />
+              Add Property
+            </Button>
+          </DialogTrigger>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Add New Property</DialogTitle>
+              <DialogDescription>Enter the details for the new rental unit.</DialogDescription>
+            </DialogHeader>
+            <div className="grid gap-4 py-4">
+              <div className="space-y-2">
+                <Label htmlFor="name">Property Name <span className="text-red-500">*</span></Label>
+                <Input
+                  id="name"
+                  value={formData.name}
+                  onChange={e => setFormData(p => ({ ...p, name: e.target.value }))}
+                  placeholder="e.g. Downtown Loft"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="address">Address <span className="text-red-500">*</span></Label>
+                <Input
+                  id="address"
+                  value={formData.address}
+                  onChange={e => setFormData(p => ({ ...p, address: e.target.value }))}
+                  placeholder="123 Main St, Miami FL 33101"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="managerName">Manager Name</Label>
+                  <Input
+                    id="managerName"
+                    value={formData.managerName}
+                    onChange={e => setFormData(p => ({ ...p, managerName: e.target.value }))}
+                    placeholder="Jane Smith"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="managerEmail">Manager Email</Label>
+                  <Input
+                    id="managerEmail"
+                    type="email"
+                    value={formData.managerEmail}
+                    onChange={e => setFormData(p => ({ ...p, managerEmail: e.target.value }))}
+                    placeholder="jane@example.com"
+                  />
+                </div>
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setIsAddOpen(false)}>Cancel</Button>
+              <Button onClick={handleAddProperty} disabled={createProperty.isPending}>
+                {createProperty.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                Save Property
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </div>
 
-      {/* Internal tab switcher */}
-      <div className="flex gap-1 p-1 bg-muted rounded-lg w-fit">
-        <button
-          onClick={() => setActiveTab("properties")}
-          className={`flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-colors ${
-            activeTab === "properties"
-              ? "bg-background text-foreground shadow-sm"
-              : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          <Building2 className="h-4 w-4" />
-          Properties
-        </button>
-        <button
-          onClick={() => setActiveTab("inventory")}
-          className={`flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-colors ${
-            activeTab === "inventory"
-              ? "bg-background text-foreground shadow-sm"
-              : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          <ClipboardList className="h-4 w-4" />
-          Inventory Logs
-        </button>
-      </div>
-
-      {/* ── Properties tab ── */}
-      {activeTab === "properties" && (
+      {/* Property list */}
+      {isLoading ? (
         <div className="space-y-4">
-          <div className="flex justify-end">
-            <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
-              <DialogTrigger asChild>
-                <Button>
-                  <Plus className="mr-2 h-4 w-4" />
-                  Add Property
-                </Button>
-              </DialogTrigger>
-              <DialogContent>
-                <DialogHeader>
-                  <DialogTitle>Add New Property</DialogTitle>
-                  <DialogDescription>Enter the details for the new rental unit.</DialogDescription>
-                </DialogHeader>
-                <div className="grid gap-4 py-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="name">Property Name</Label>
-                    <Input
-                      id="name"
-                      value={formData.name}
-                      onChange={e => setFormData(p => ({ ...p, name: e.target.value }))}
-                      placeholder="e.g. Downtown Loft"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="address">Address</Label>
-                    <Input
-                      id="address"
-                      value={formData.address}
-                      onChange={e => setFormData(p => ({ ...p, address: e.target.value }))}
-                      placeholder="123 Main St, Apt 4B"
-                    />
-                  </div>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="space-y-2">
-                      <Label htmlFor="managerName">Manager Name</Label>
-                      <Input
-                        id="managerName"
-                        value={formData.managerName}
-                        onChange={e => setFormData(p => ({ ...p, managerName: e.target.value }))}
-                        placeholder="Jane Smith"
-                      />
+          {[1, 2, 3].map(i => <Skeleton key={i} className="h-52 w-full" />)}
+        </div>
+      ) : !properties?.length ? (
+        <Card>
+          <CardContent className="flex flex-col items-center justify-center py-16 text-center text-muted-foreground">
+            <Building2 className="h-10 w-10 mb-3 opacity-30" />
+            <p className="text-sm font-medium">No properties yet</p>
+            <p className="text-xs mt-1">Click "Add Property" to get started.</p>
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="space-y-4">
+          {properties.map(property => {
+            const latestLog = latestLogByProperty.get(property.id);
+            const lowCount = latestLog?.items.filter(i => i.belowThreshold).length ?? 0;
+
+            return (
+              <Card key={property.id} className="overflow-hidden">
+                {/* Property info row */}
+                <div className="flex items-start justify-between gap-4 p-4 pb-3">
+                  <div className="min-w-0 space-y-1.5">
+                    <p className="font-semibold text-base leading-tight">{property.name}</p>
+                    <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                      <span className="flex items-center gap-1">
+                        <MapPin className="h-3 w-3 flex-shrink-0" />
+                        {property.address}
+                      </span>
+                      {property.managerName && (
+                        <span className="flex items-center gap-1">
+                          <User className="h-3 w-3 flex-shrink-0" />
+                          {property.managerName}
+                          {property.managerEmail && (
+                            <span className="text-muted-foreground/70">· {property.managerEmail}</span>
+                          )}
+                        </span>
+                      )}
+                      <span className="flex items-center gap-1">
+                        <CalendarDays className="h-3 w-3 flex-shrink-0" />
+                        Added {format(new Date(property.createdAt), "MMM d, yyyy")}
+                      </span>
                     </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="managerEmail">Manager Email</Label>
-                      <Input
-                        id="managerEmail"
-                        type="email"
-                        value={formData.managerEmail}
-                        onChange={e => setFormData(p => ({ ...p, managerEmail: e.target.value }))}
-                        placeholder="jane@example.com"
-                      />
-                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 flex-shrink-0">
+                    <Link href={`/manager/properties/${property.id}`}>
+                      <Button variant="outline" size="sm" className="gap-1.5 text-xs h-8">
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        Details
+                      </Button>
+                    </Link>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="text-destructive hover:bg-destructive/10 hover:text-destructive h-8 w-8"
+                      onClick={() => handleDelete(property.id, property.name)}
+                      disabled={deleteProperty.isPending}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
                   </div>
                 </div>
-                <DialogFooter>
-                  <Button variant="outline" onClick={() => setIsAddOpen(false)}>Cancel</Button>
-                  <Button onClick={handleAddProperty} disabled={createProperty.isPending}>
-                    {createProperty.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                    Save Property
-                  </Button>
-                </DialogFooter>
-              </DialogContent>
-            </Dialog>
-          </div>
 
-          {propsLoading ? (
-            <div className="space-y-3">
-              {[1, 2, 3].map(i => <Skeleton key={i} className="h-14 w-full" />)}
-            </div>
-          ) : (
-            <Card>
-              <CardContent className="p-0">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Property</TableHead>
-                      <TableHead>Address</TableHead>
-                      <TableHead>Manager</TableHead>
-                      <TableHead>Added</TableHead>
-                      <TableHead className="text-right">Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {!properties?.length ? (
-                      <TableRow>
-                        <TableCell colSpan={5} className="text-center py-10 text-muted-foreground">
-                          No properties yet. Click "Add Property" to get started.
-                        </TableCell>
-                      </TableRow>
-                    ) : (
-                      properties.map(property => (
-                        <TableRow key={property.id}>
-                          <TableCell className="font-medium">{property.name}</TableCell>
-                          <TableCell className="text-sm text-muted-foreground">{property.address}</TableCell>
-                          <TableCell>
-                            {property.managerName && <span className="text-sm">{property.managerName}</span>}
-                            {property.managerEmail && (
-                              <span className="block text-xs text-muted-foreground">{property.managerEmail}</span>
-                            )}
-                          </TableCell>
-                          <TableCell className="text-sm text-muted-foreground">
-                            {format(new Date(property.createdAt), "MMM d, yyyy")}
-                          </TableCell>
-                          <TableCell className="text-right">
-                            <div className="flex items-center justify-end gap-2">
-                              <Link href={`/manager/properties/${property.id}`}>
-                                <Button variant="outline" size="sm">
-                                  <ExternalLink className="h-3.5 w-3.5 mr-1.5" />
-                                  Details
-                                </Button>
-                              </Link>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="text-destructive hover:bg-destructive/10 hover:text-destructive h-8 w-8"
-                                onClick={() => handleDelete(property.id)}
-                                disabled={deleteProperty.isPending}
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </Button>
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      ))
+                {/* Divider */}
+                <div className="border-t mx-4" />
+
+                {/* Inventory section */}
+                <div className="p-4 pt-3">
+                  <div className="flex items-center justify-between mb-3">
+                    <p className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
+                      <ClipboardList className="h-3.5 w-3.5" />
+                      Current Inventory
+                      {latestLog && (
+                        <span className="font-normal">
+                          · Last checked {format(new Date(latestLog.submittedAt), "MMM d, h:mm a")} by {latestLog.cleanerName}
+                        </span>
+                      )}
+                    </p>
+                    {latestLog && (
+                      lowCount > 0 ? (
+                        <Badge variant="destructive" className="text-[10px] h-5">{lowCount} Low Stock</Badge>
+                      ) : (
+                        <Badge className="bg-emerald-600 hover:bg-emerald-700 text-[10px] h-5">All Good</Badge>
+                      )
                     )}
-                  </TableBody>
-                </Table>
-              </CardContent>
-            </Card>
-          )}
-        </div>
-      )}
+                  </div>
 
-      {/* ── Inventory Logs tab ── */}
-      {activeTab === "inventory" && (
-        <div className="space-y-4">
-          <div className="flex justify-end">
-            <Select value={propertyIdFilter} onValueChange={setPropertyIdFilter}>
-              <SelectTrigger className="w-48">
-                <SelectValue placeholder="All Properties" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Properties</SelectItem>
-                {properties?.map(p => (
-                  <SelectItem key={p.id} value={String(p.id)}>{p.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          {logsLoading ? (
-            <div className="space-y-3">
-              {[1, 2, 3].map(i => <Skeleton key={i} className="h-40 w-full" />)}
-            </div>
-          ) : !logs?.length ? (
-            <Card>
-              <CardContent className="flex flex-col items-center justify-center py-16 text-muted-foreground">
-                <ClipboardList className="h-10 w-10 mb-3 opacity-30" />
-                <p className="text-sm font-medium">No inventory logs found.</p>
-                <p className="text-xs mt-1">Logs appear here after stock checks are submitted.</p>
-              </CardContent>
-            </Card>
-          ) : (
-            <div className="space-y-4">
-              {logs.map(log => {
-                const lowStockItems = log.items.filter(i => i.belowThreshold);
-                return (
-                  <Card key={log.id}>
-                    <CardHeader className="pb-3 border-b">
-                      <div className="flex justify-between items-start">
-                        <div>
-                          <CardTitle className="text-base">{log.propertyName}</CardTitle>
-                          <CardDescription className="mt-0.5">
-                            Checked by <span className="font-medium text-foreground">{log.cleanerName}</span>{" "}
-                            on {format(new Date(log.submittedAt), "PPp")}
-                          </CardDescription>
-                        </div>
-                        {lowStockItems.length > 0 ? (
-                          <Badge variant="destructive">{lowStockItems.length} Low Stock</Badge>
-                        ) : (
-                          <Badge className="bg-emerald-600 hover:bg-emerald-700">All Good</Badge>
-                        )}
-                      </div>
-                    </CardHeader>
-                    <CardContent className="pt-4">
-                      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                        {log.items.map(item => (
-                          <div
-                            key={item.amenityId}
-                            className={`p-3 rounded-md border ${item.belowThreshold ? "bg-destructive/5 border-destructive/20" : "bg-muted/30"}`}
-                          >
-                            <p className="text-sm font-medium">{item.amenityName}</p>
-                            <div className="flex items-end justify-between mt-1">
-                              <span className={`text-lg font-bold ${item.belowThreshold ? "text-destructive" : ""}`}>
-                                {item.quantity}
-                              </span>
-                              <span className="text-xs text-muted-foreground mb-1">{item.unit}</span>
-                            </div>
-                            {item.belowThreshold && (
-                              <p className="text-[10px] text-destructive mt-1">Min: {item.threshold}</p>
-                            )}
+                  {!latestLog ? (
+                    <div className="py-4 text-center text-muted-foreground">
+                      <p className="text-xs">No inventory check submitted yet for this property.</p>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2">
+                      {latestLog.items.map(item => (
+                        <div
+                          key={item.amenityId}
+                          className={`p-2.5 rounded-md border text-sm ${
+                            item.belowThreshold
+                              ? "bg-destructive/5 border-destructive/20"
+                              : "bg-muted/30 border-border"
+                          }`}
+                        >
+                          <p className="text-xs font-medium leading-tight mb-1">{item.amenityName}</p>
+                          <div className="flex items-end justify-between">
+                            <span className={`text-lg font-bold leading-none ${item.belowThreshold ? "text-destructive" : ""}`}>
+                              {item.quantity}
+                            </span>
+                            <span className="text-[10px] text-muted-foreground">{item.unit}</span>
                           </div>
-                        ))}
-                      </div>
-                    </CardContent>
-                  </Card>
-                );
-              })}
-            </div>
-          )}
+                          {item.belowThreshold && item.threshold != null && (
+                            <p className="text-[10px] text-destructive mt-1">Min: {item.threshold}</p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </Card>
+            );
+          })}
         </div>
       )}
     </div>
