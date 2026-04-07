@@ -3,7 +3,7 @@ import { eq, desc, sql, like } from "drizzle-orm";
 import {
   db, invoicesTable, invoiceItemsTable, propertiesTable,
   marketplaceItemsTable, notificationsTable, thresholdsTable, amenitiesTable,
-  inventoryLogsTable, inventoryLogItemsTable, ordersTable,
+  inventoryLogsTable, inventoryLogItemsTable, ordersTable, orderItemsTable,
 } from "@workspace/db";
 import { z } from "zod";
 
@@ -28,13 +28,15 @@ async function buildInvoiceResponse(invoice: typeof invoicesTable.$inferSelect, 
     0
   );
 
+  const displayNotes = invoice.notes?.replace(/\[order:\d+\]/g, "").trim() || null;
+
   return {
     id: invoice.id,
     propertyId: invoice.propertyId,
     propertyName,
     managerEmail: invoice.managerEmail,
     status: invoice.status,
-    notes: invoice.notes,
+    notes: displayNotes,
     dueDate: invoice.dueDate,
     createdAt: invoice.createdAt,
     subtotal,
@@ -367,14 +369,52 @@ router.post("/admin/send-restock", async (req, res): Promise<void> => {
   const [prop] = await db.select().from(propertiesTable).where(eq(propertiesTable.id, propertyId));
   if (!prop) { res.status(404).json({ error: "Property not found" }); return; }
 
+  const itemList = items.map(i => `• ${i.amenityName} (qty: ${i.qty})`).join("\n");
+  const subtotal = items.reduce((s, i) => s + i.qty * i.unitPrice, 0);
+
+  // Create an order (confirmed — admin already approved by sending this notification)
+  // Only include items that are linked to marketplace products
+  const orderableItems = items.filter(i => i.marketplaceItemId != null);
+  let orderLink = "";
+  if (orderableItems.length > 0) {
+    const orderTotal = orderableItems.reduce((s, i) => s + i.qty * i.unitPrice, 0);
+    const [order] = await db.insert(ordersTable).values({
+      propertyId,
+      status: "confirmed",
+      totalPrice: String(orderTotal),
+    }).returning();
+
+    await db.insert(orderItemsTable).values(
+      orderableItems.map(i => ({
+        orderId: order.id,
+        marketplaceItemId: i.marketplaceItemId!,
+        quantity: i.qty,
+        unitPrice: String(i.unitPrice),
+      }))
+    );
+
+    // Reserve stock (pending) for each marketplace item
+    for (const item of orderableItems) {
+      const [mItem] = await db.select().from(marketplaceItemsTable).where(eq(marketplaceItemsTable.id, item.marketplaceItemId!));
+      if (mItem) {
+        await db.update(marketplaceItemsTable)
+          .set({ pendingQuantity: (mItem.pendingQuantity ?? 0) + item.qty })
+          .where(eq(marketplaceItemsTable.id, item.marketplaceItemId!));
+      }
+    }
+
+    orderLink = ` [order:${order.id}]`;
+  }
+
   // Create invoice as a draft — becomes active only if manager accepts
+  const invoiceNotes = notes ? `${notes}${orderLink}` : orderLink.trim() || null;
   const [invoice] = await db
     .insert(invoicesTable)
     .values({
       propertyId,
       managerEmail: prop.managerEmail,
       status: "draft",
-      notes,
+      notes: invoiceNotes,
       dueDate: dueDate ? new Date(dueDate) : null,
     })
     .returning();
@@ -388,9 +428,6 @@ router.post("/admin/send-restock", async (req, res): Promise<void> => {
       unitPrice: String(i.unitPrice),
     }))
   );
-
-  const itemList = items.map(i => `• ${i.amenityName} (qty: ${i.qty})`).join("\n");
-  const subtotal = items.reduce((s, i) => s + i.qty * i.unitPrice, 0);
 
   // Notify manager — they can accept or decline the restock offer
   await db.insert(notificationsTable).values({
@@ -454,6 +491,26 @@ router.post("/manager/invoices/:id/decline", async (req, res): Promise<void> => 
     .returning();
 
   if (!invoice) { res.status(404).json({ error: "Invoice not found" }); return; }
+
+  // Cancel any linked order and release pending quantities
+  const orderLinkMatch = invoice.notes?.match(/\[order:(\d+)\]/);
+  if (orderLinkMatch) {
+    const linkedOrderId = parseInt(orderLinkMatch[1]);
+    const [linkedOrder] = await db.select().from(ordersTable).where(eq(ordersTable.id, linkedOrderId));
+    if (linkedOrder && linkedOrder.status !== "delivered") {
+      await db.update(ordersTable).set({ status: "cancelled" }).where(eq(ordersTable.id, linkedOrderId));
+      // Release pendingQuantity for each order item
+      const orderItems = await db.select().from(orderItemsTable).where(eq(orderItemsTable.orderId, linkedOrderId));
+      for (const item of orderItems) {
+        const [mItem] = await db.select().from(marketplaceItemsTable).where(eq(marketplaceItemsTable.id, item.marketplaceItemId));
+        if (mItem) {
+          await db.update(marketplaceItemsTable)
+            .set({ pendingQuantity: Math.max(0, (mItem.pendingQuantity ?? 0) - item.quantity) })
+            .where(eq(marketplaceItemsTable.id, item.marketplaceItemId));
+        }
+      }
+    }
+  }
 
   // Mark the linked notification as read
   await db
