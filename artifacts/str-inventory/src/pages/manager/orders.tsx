@@ -186,61 +186,75 @@ export default function Orders() {
         </div>
       </div>
 
-      {/* ---- Current & Overdue Invoices ---- */}
-      {currentAndOverdueTabs.length > 0 && (
-        <div className="space-y-3">
-          <div className="flex items-center gap-2">
-            <Receipt className="h-4 w-4 text-muted-foreground" />
-            <h2 className="text-base font-semibold">Current Invoice</h2>
-            {currentAndOverdueTabs.some(t => isOverdue(t.dueDate)) && (
-              <span className="rounded-full bg-destructive/10 text-destructive text-xs font-semibold px-2 py-0.5">
-                Overdue
-              </span>
-            )}
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {currentAndOverdueTabs.map(tab => {
-              const overdue = isOverdue(tab.dueDate);
-              const soon = isDueSoon(tab.dueDate);
-              const paying = payingInvoiceId === tab.invoiceId;
-              return (
-                <Card key={tab.invoiceId} className={`border ${overdue ? "border-destructive/40 bg-destructive/5" : soon ? "border-amber-300 bg-amber-50/40" : "border-border"}`}>
-                  <CardContent className="pt-4 pb-4 space-y-4">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="font-semibold text-sm truncate">{tab.propertyName}</p>
-                        <div className="flex items-center gap-1.5 mt-0.5">
-                          <Calendar className="h-3 w-3 text-muted-foreground flex-shrink-0" />
-                          {tab.dueDate ? (
-                            <p className={`text-xs font-medium ${overdue ? "text-destructive" : soon ? "text-amber-700" : "text-muted-foreground"}`}>
-                              {overdue ? "Overdue · " : "Due "}
-                              {format(new Date(tab.dueDate), "MMM d, yyyy")}
-                            </p>
-                          ) : (
-                            <p className="text-xs text-muted-foreground">Due on billing date</p>
-                          )}
+      {/* ---- Current & Overdue Invoice (grouped by due date) ---- */}
+      {currentAndOverdueTabs.length > 0 && (() => {
+        const periodTotal = currentAndOverdueTabs.reduce((s, t) => s + t.total, 0);
+        const periodOrderCount = currentAndOverdueTabs.reduce((s, t) => s + t.orderIds.length, 0);
+        const dueDate = currentAndOverdueTabs[0].dueDate;
+        const overdue = currentAndOverdueTabs.some(t => isOverdue(t.dueDate));
+        const soon = !overdue && currentAndOverdueTabs.some(t => isDueSoon(t.dueDate));
+        return (
+          <div className="space-y-3">
+            <div className="flex items-center gap-2">
+              <Receipt className="h-4 w-4 text-muted-foreground" />
+              <h2 className="text-base font-semibold">Current Invoice</h2>
+              {overdue && (
+                <span className="rounded-full bg-destructive/10 text-destructive text-xs font-semibold px-2 py-0.5">Overdue</span>
+              )}
+            </div>
+            <Card className={`border ${overdue ? "border-destructive/40 bg-destructive/5" : soon ? "border-amber-300 bg-amber-50/40" : "border-border"}`}>
+              <CardContent className="pt-4 pb-4 space-y-4">
+                {/* Period header */}
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5">
+                    <Calendar className="h-3.5 w-3.5 text-muted-foreground" />
+                    {dueDate ? (
+                      <span className={`text-sm font-semibold ${overdue ? "text-destructive" : soon ? "text-amber-700" : "text-foreground"}`}>
+                        {overdue ? "Overdue · " : "Due "}
+                        {format(new Date(dueDate), "MMM d, yyyy")}
+                      </span>
+                    ) : (
+                      <span className="text-sm font-semibold text-foreground">Due on billing date</span>
+                    )}
+                  </div>
+                  <div className="text-right">
+                    <p className="text-xl font-bold">${periodTotal.toFixed(2)}</p>
+                    <p className="text-[10px] text-muted-foreground">{periodOrderCount} order{periodOrderCount !== 1 ? "s" : ""} across {currentAndOverdueTabs.length} propert{currentAndOverdueTabs.length !== 1 ? "ies" : "y"}</p>
+                  </div>
+                </div>
+                {/* Divider */}
+                <div className="border-t" />
+                {/* One row per property invoice */}
+                <div className="space-y-2">
+                  {currentAndOverdueTabs.map(tab => {
+                    const paying = payingInvoiceId === tab.invoiceId;
+                    return (
+                      <div key={tab.invoiceId} className="flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium truncate">{tab.propertyName}</p>
+                          <p className="text-[11px] text-muted-foreground">{tab.orderIds.length} order{tab.orderIds.length !== 1 ? "s" : ""}</p>
+                        </div>
+                        <div className="flex items-center gap-2 flex-shrink-0">
+                          <span className="text-sm font-semibold">${tab.total.toFixed(2)}</span>
+                          <Button
+                            size="sm"
+                            className="h-8 gap-1.5 px-3"
+                            disabled={paying}
+                            onClick={() => handlePayTab(tab.invoiceId)}
+                          >
+                            {paying ? <Loader2 className="h-3 w-3 animate-spin" /> : <CreditCard className="h-3 w-3" />}
+                            {paying ? "Redirecting…" : "Pay"}
+                          </Button>
                         </div>
                       </div>
-                      <div className="text-right flex-shrink-0">
-                        <p className="text-xl font-bold">${tab.total.toFixed(2)}</p>
-                        <p className="text-[10px] text-muted-foreground">{tab.orderIds.length} order{tab.orderIds.length !== 1 ? "s" : ""}</p>
-                      </div>
-                    </div>
-                    <Button
-                      className="w-full gap-2 h-9"
-                      disabled={paying}
-                      onClick={() => handlePayTab(tab.invoiceId)}
-                    >
-                      {paying ? <Loader2 className="h-4 w-4 animate-spin" /> : <CreditCard className="h-4 w-4" />}
-                      {paying ? "Redirecting to payment…" : `Pay $${tab.total.toFixed(2)}`}
-                    </Button>
-                  </CardContent>
-                </Card>
-              );
-            })}
+                    );
+                  })}
+                </div>
+              </CardContent>
+            </Card>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* ---- All current invoices paid ---- */}
       {currentAndOverdueTabs.length === 0 && !ordersLoading && (orders as any[])?.some((o: any) => o.status === "delivered") && (
@@ -251,7 +265,7 @@ export default function Orders() {
               <div>
                 <p className="text-sm font-semibold text-emerald-800">All caught up!</p>
                 <p className="text-xs text-emerald-700">
-                  No invoices due this period. {futureTabs.length > 0 ? "Upcoming deliveries are accumulating below." : "New deliveries will appear here when the next billing period opens."}
+                  No invoices due this period.{futureTabs.length > 0 ? " Upcoming deliveries are accumulating below." : " New deliveries will appear here when the next billing period opens."}
                 </p>
               </div>
             </div>
@@ -259,48 +273,55 @@ export default function Orders() {
         </Card>
       )}
 
-      {/* ---- Future / Upcoming Invoices ---- */}
-      {futureTabs.length > 0 && (
-        <div className="space-y-3">
-          <div className="flex items-center gap-2">
-            <Hourglass className="h-4 w-4 text-muted-foreground" />
-            <h2 className="text-base font-semibold">Upcoming Invoice</h2>
-            <span className="rounded-full bg-muted text-muted-foreground text-xs font-medium px-2 py-0.5">
-              Not yet due
-            </span>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {futureTabs.map(tab => (
-              <Card key={tab.invoiceId} className="border border-dashed border-border bg-muted/20">
-                <CardContent className="pt-4 pb-4 space-y-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="font-semibold text-sm truncate">{tab.propertyName}</p>
-                      <div className="flex items-center gap-1.5 mt-0.5">
-                        <Calendar className="h-3 w-3 text-muted-foreground flex-shrink-0" />
-                        {tab.dueDate ? (
-                          <p className="text-xs text-muted-foreground font-medium">
-                            Due {format(new Date(tab.dueDate), "MMM d, yyyy")}
-                          </p>
-                        ) : (
-                          <p className="text-xs text-muted-foreground">Due on next billing date</p>
-                        )}
-                      </div>
-                    </div>
-                    <div className="text-right flex-shrink-0">
-                      <p className="text-xl font-bold text-muted-foreground">${tab.total.toFixed(2)}</p>
-                      <p className="text-[10px] text-muted-foreground">{tab.orderIds.length} order{tab.orderIds.length !== 1 ? "s" : ""}</p>
-                    </div>
+      {/* ---- Upcoming Invoice (grouped by due date) ---- */}
+      {futureTabs.length > 0 && (() => {
+        const futurePeriodTotal = futureTabs.reduce((s, t) => s + t.total, 0);
+        const futureOrderCount = futureTabs.reduce((s, t) => s + t.orderIds.length, 0);
+        const futureDueDate = futureTabs[0].dueDate;
+        return (
+          <div className="space-y-3">
+            <div className="flex items-center gap-2">
+              <Hourglass className="h-4 w-4 text-muted-foreground" />
+              <h2 className="text-base font-semibold">Upcoming Invoice</h2>
+              <span className="rounded-full bg-muted text-muted-foreground text-xs font-medium px-2 py-0.5">Not yet due</span>
+            </div>
+            <Card className="border border-dashed border-border bg-muted/20">
+              <CardContent className="pt-4 pb-4 space-y-4">
+                {/* Period header */}
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5">
+                    <Calendar className="h-3.5 w-3.5 text-muted-foreground" />
+                    <span className="text-sm font-semibold text-muted-foreground">
+                      Due {futureDueDate ? format(new Date(futureDueDate), "MMM d, yyyy") : "next billing date"}
+                    </span>
                   </div>
-                  <p className="text-xs text-muted-foreground italic">
-                    Accumulating — payment will be due on {tab.dueDate ? format(new Date(tab.dueDate), "MMM d") : "the next billing date"}.
-                  </p>
-                </CardContent>
-              </Card>
-            ))}
+                  <div className="text-right">
+                    <p className="text-xl font-bold text-muted-foreground">${futurePeriodTotal.toFixed(2)}</p>
+                    <p className="text-[10px] text-muted-foreground">{futureOrderCount} order{futureOrderCount !== 1 ? "s" : ""} · accumulating</p>
+                  </div>
+                </div>
+                {/* Divider */}
+                <div className="border-t border-dashed" />
+                {/* Property rows — informational only, no pay button */}
+                <div className="space-y-2">
+                  {futureTabs.map(tab => (
+                    <div key={tab.invoiceId} className="flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-muted-foreground truncate">{tab.propertyName}</p>
+                        <p className="text-[11px] text-muted-foreground">{tab.orderIds.length} order{tab.orderIds.length !== 1 ? "s" : ""}</p>
+                      </div>
+                      <span className="text-sm font-semibold text-muted-foreground flex-shrink-0">${tab.total.toFixed(2)}</span>
+                    </div>
+                  ))}
+                </div>
+                <p className="text-xs text-muted-foreground italic">
+                  Payment will be due on {futureDueDate ? format(new Date(futureDueDate), "MMM d") : "the next billing date"}.
+                </p>
+              </CardContent>
+            </Card>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* ---- Billing cycle info ---- */}
       <Card className="bg-muted/30 border-dashed">
