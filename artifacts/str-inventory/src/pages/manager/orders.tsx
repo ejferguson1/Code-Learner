@@ -3,7 +3,7 @@ import {
   useListOrders,
   useListProperties,
 } from "@workspace/api-client-react";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -11,7 +11,7 @@ import { format } from "date-fns";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Package, CheckCircle2, Clock, Truck, ArrowLeft, CreditCard,
-  Loader2, Receipt, Calendar, AlertCircle,
+  Loader2, Receipt, Calendar, AlertCircle, Hourglass,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Link } from "wouter";
@@ -66,12 +66,22 @@ function isDueSoon(dueDateStr: string | null): boolean {
   const due = new Date(dueDateStr);
   const now = new Date();
   const diff = due.getTime() - now.getTime();
-  return diff >= 0 && diff < 3 * 24 * 60 * 60 * 1000; // within 3 days
+  return diff >= 0 && diff < 3 * 24 * 60 * 60 * 1000;
 }
 
 function isOverdue(dueDateStr: string | null): boolean {
   if (!dueDateStr) return false;
   return new Date(dueDateStr) < new Date();
+}
+
+/** Returns the end of the current billing period (the 15th or last day of month). */
+function getCurrentBillingPeriodEnd(): Date {
+  const now = new Date();
+  const day = now.getDate();
+  const month = now.getMonth();
+  const year = now.getFullYear();
+  if (day <= 15) return new Date(year, month, 15, 23, 59, 59);
+  return new Date(year, month + 1, 0, 23, 59, 59); // last day of month
 }
 
 export default function Orders() {
@@ -113,6 +123,17 @@ export default function Orders() {
     }
     return Array.from(tabMap.values());
   }, [orders]);
+
+  // Split tabs into current/overdue (due ≤ end of this billing period) vs future
+  const billingPeriodEnd = useMemo(() => getCurrentBillingPeriodEnd(), []);
+  const currentAndOverdueTabs = useMemo(
+    () => openTabs.filter(t => !t.dueDate || new Date(t.dueDate) <= billingPeriodEnd),
+    [openTabs, billingPeriodEnd]
+  );
+  const futureTabs = useMemo(
+    () => openTabs.filter(t => t.dueDate && new Date(t.dueDate) > billingPeriodEnd),
+    [openTabs, billingPeriodEnd]
+  );
 
   // Paid invoice IDs (for receipt reference in the history)
   const paidInvoiceIds = useMemo<Set<number>>(() => {
@@ -165,23 +186,23 @@ export default function Orders() {
         </div>
       </div>
 
-      {/* ---- Outstanding Billing Tabs ---- */}
-      {openTabs.length > 0 && (
+      {/* ---- Current & Overdue Invoices ---- */}
+      {currentAndOverdueTabs.length > 0 && (
         <div className="space-y-3">
           <div className="flex items-center gap-2">
             <Receipt className="h-4 w-4 text-muted-foreground" />
-            <h2 className="text-base font-semibold">Outstanding Balances</h2>
-            <span className="rounded-full bg-destructive/10 text-destructive text-xs font-semibold px-2 py-0.5">
-              {openTabs.length} tab{openTabs.length > 1 ? "s" : ""} due
-            </span>
+            <h2 className="text-base font-semibold">Current Invoice</h2>
+            {currentAndOverdueTabs.some(t => isOverdue(t.dueDate)) && (
+              <span className="rounded-full bg-destructive/10 text-destructive text-xs font-semibold px-2 py-0.5">
+                Overdue
+              </span>
+            )}
           </div>
-
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {openTabs.map(tab => {
+            {currentAndOverdueTabs.map(tab => {
               const overdue = isOverdue(tab.dueDate);
               const soon = isDueSoon(tab.dueDate);
               const paying = payingInvoiceId === tab.invoiceId;
-
               return (
                 <Card key={tab.invoiceId} className={`border ${overdue ? "border-destructive/40 bg-destructive/5" : soon ? "border-amber-300 bg-amber-50/40" : "border-border"}`}>
                   <CardContent className="pt-4 pb-4 space-y-4">
@@ -205,16 +226,12 @@ export default function Orders() {
                         <p className="text-[10px] text-muted-foreground">{tab.orderIds.length} order{tab.orderIds.length !== 1 ? "s" : ""}</p>
                       </div>
                     </div>
-
                     <Button
                       className="w-full gap-2 h-9"
                       disabled={paying}
                       onClick={() => handlePayTab(tab.invoiceId)}
                     >
-                      {paying
-                        ? <Loader2 className="h-4 w-4 animate-spin" />
-                        : <CreditCard className="h-4 w-4" />
-                      }
+                      {paying ? <Loader2 className="h-4 w-4 animate-spin" /> : <CreditCard className="h-4 w-4" />}
                       {paying ? "Redirecting to payment…" : `Pay $${tab.total.toFixed(2)}`}
                     </Button>
                   </CardContent>
@@ -225,19 +242,64 @@ export default function Orders() {
         </div>
       )}
 
-      {/* ---- No outstanding balances ---- */}
-      {openTabs.length === 0 && !ordersLoading && (orders as any[])?.some((o: any) => o.status === "delivered") && (
+      {/* ---- All current invoices paid ---- */}
+      {currentAndOverdueTabs.length === 0 && !ordersLoading && (orders as any[])?.some((o: any) => o.status === "delivered") && (
         <Card className="border-emerald-200 bg-emerald-50/30">
           <CardContent className="pt-4 pb-4">
             <div className="flex items-center gap-3">
               <CheckCircle2 className="h-5 w-5 text-emerald-600 flex-shrink-0" />
               <div>
                 <p className="text-sm font-semibold text-emerald-800">All caught up!</p>
-                <p className="text-xs text-emerald-700">No outstanding balances. New deliveries will appear here when the next billing period closes.</p>
+                <p className="text-xs text-emerald-700">
+                  No invoices due this period. {futureTabs.length > 0 ? "Upcoming deliveries are accumulating below." : "New deliveries will appear here when the next billing period opens."}
+                </p>
               </div>
             </div>
           </CardContent>
         </Card>
+      )}
+
+      {/* ---- Future / Upcoming Invoices ---- */}
+      {futureTabs.length > 0 && (
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <Hourglass className="h-4 w-4 text-muted-foreground" />
+            <h2 className="text-base font-semibold">Upcoming Invoice</h2>
+            <span className="rounded-full bg-muted text-muted-foreground text-xs font-medium px-2 py-0.5">
+              Not yet due
+            </span>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {futureTabs.map(tab => (
+              <Card key={tab.invoiceId} className="border border-dashed border-border bg-muted/20">
+                <CardContent className="pt-4 pb-4 space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-sm truncate">{tab.propertyName}</p>
+                      <div className="flex items-center gap-1.5 mt-0.5">
+                        <Calendar className="h-3 w-3 text-muted-foreground flex-shrink-0" />
+                        {tab.dueDate ? (
+                          <p className="text-xs text-muted-foreground font-medium">
+                            Due {format(new Date(tab.dueDate), "MMM d, yyyy")}
+                          </p>
+                        ) : (
+                          <p className="text-xs text-muted-foreground">Due on next billing date</p>
+                        )}
+                      </div>
+                    </div>
+                    <div className="text-right flex-shrink-0">
+                      <p className="text-xl font-bold text-muted-foreground">${tab.total.toFixed(2)}</p>
+                      <p className="text-[10px] text-muted-foreground">{tab.orderIds.length} order{tab.orderIds.length !== 1 ? "s" : ""}</p>
+                    </div>
+                  </div>
+                  <p className="text-xs text-muted-foreground italic">
+                    Accumulating — payment will be due on {tab.dueDate ? format(new Date(tab.dueDate), "MMM d") : "the next billing date"}.
+                  </p>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </div>
       )}
 
       {/* ---- Billing cycle info ---- */}
