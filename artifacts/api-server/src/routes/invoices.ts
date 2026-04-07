@@ -372,15 +372,15 @@ router.post("/admin/send-restock", async (req, res): Promise<void> => {
   const itemList = items.map(i => `• ${i.amenityName} (qty: ${i.qty})`).join("\n");
   const subtotal = items.reduce((s, i) => s + i.qty * i.unitPrice, 0);
 
-  // Create an order (confirmed — admin already approved by sending this notification)
-  // Only include items that are linked to marketplace products
+  // Create an order as "pending" — status advances to "confirmed" only when the manager accepts,
+  // or "cancelled" when the manager declines.
   const orderableItems = items.filter(i => i.marketplaceItemId != null);
   let orderLink = "";
   if (orderableItems.length > 0) {
     const orderTotal = orderableItems.reduce((s, i) => s + i.qty * i.unitPrice, 0);
     const [order] = await db.insert(ordersTable).values({
       propertyId,
-      status: "confirmed",
+      status: "pending",
       totalPrice: String(orderTotal),
     }).returning();
 
@@ -468,6 +468,16 @@ router.post("/manager/invoices/:id/approve", async (req, res): Promise<void> => 
     .returning();
 
   if (!invoice) { res.status(404).json({ error: "Invoice not found" }); return; }
+
+  // Confirm the linked order so admin sees it as ready to fulfil
+  const orderLinkMatch = invoice.notes?.match(/\[order:(\d+)\]/);
+  if (orderLinkMatch) {
+    const linkedOrderId = parseInt(orderLinkMatch[1]);
+    await db
+      .update(ordersTable)
+      .set({ status: "confirmed" })
+      .where(eq(ordersTable.id, linkedOrderId));
+  }
 
   // Mark the linked notification as read
   await db
