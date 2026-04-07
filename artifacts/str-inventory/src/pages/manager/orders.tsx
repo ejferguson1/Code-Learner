@@ -351,47 +351,85 @@ export default function Orders() {
         </div>
       </div>
 
-      {/* ---- Order History Table ---- */}
+      {/* ---- Order History ---- */}
       <Card>
         <CardContent className="p-0">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Order</TableHead>
-                <TableHead>Property</TableHead>
-                <TableHead>Date</TableHead>
-                <TableHead>Items</TableHead>
-                <TableHead className="text-right">Total</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Invoice</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {(orders as any[])?.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={7} className="text-center py-16 text-muted-foreground">
-                    <Package className="h-12 w-12 mx-auto mb-4 opacity-20" />
-                    No orders found.
-                  </TableCell>
-                </TableRow>
-              ) : (
-                (orders as any[])?.map((order: any) => {
+          {(orders as any[])?.length === 0 ? (
+            <div className="text-center py-16 text-muted-foreground">
+              <Package className="h-12 w-12 mx-auto mb-4 opacity-20" />
+              No orders found.
+            </div>
+          ) : (
+            <>
+              {/* Desktop table */}
+              <div className="hidden md:block">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Order</TableHead>
+                      <TableHead>Property</TableHead>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Items</TableHead>
+                      <TableHead className="text-right">Total</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Invoice</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {(orders as any[])?.map((order: any) => {
+                      const isPaid = order.linkedInvoiceId && paidInvoiceIds.has(order.linkedInvoiceId);
+                      const awaitingPayment = order.status === "delivered" && order.linkedInvoiceId && !isPaid;
+                      return (
+                        <TableRow key={order.id}>
+                          <TableCell className="font-mono text-xs">#{String(order.id).padStart(6, "0")}</TableCell>
+                          <TableCell className="font-medium">{order.propertyName}</TableCell>
+                          <TableCell className="text-sm">{format(new Date(order.createdAt), "MMM d, yyyy")}</TableCell>
+                          <TableCell>
+                            <div className="text-sm max-w-[180px] truncate" title={order.items.map((i: any) => `${i.quantity}× ${i.itemName}`).join(", ")}>
+                              {order.items.map((i: any) => `${i.quantity}× ${i.itemName}`).join(", ")}
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-right font-medium">${parseFloat(order.totalPrice as any).toFixed(2)}</TableCell>
+                          <TableCell>{getStatusBadge(order.status)}</TableCell>
+                          <TableCell>
+                            {isPaid ? (
+                              <span className="text-xs text-emerald-600 font-medium flex items-center gap-1">
+                                <CheckCircle2 className="h-3 w-3" /> Paid
+                              </span>
+                            ) : awaitingPayment ? (
+                              <span className="text-xs text-muted-foreground">Awaiting payment</span>
+                            ) : (
+                              <span className="text-xs text-muted-foreground">—</span>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+
+              {/* Mobile card list */}
+              <div className="md:hidden divide-y">
+                {(orders as any[])?.map((order: any) => {
                   const isPaid = order.linkedInvoiceId && paidInvoiceIds.has(order.linkedInvoiceId);
                   const awaitingPayment = order.status === "delivered" && order.linkedInvoiceId && !isPaid;
-
+                  const itemsLabel = order.items.map((i: any) => `${i.quantity}× ${i.itemName}`).join(", ");
                   return (
-                    <TableRow key={order.id}>
-                      <TableCell className="font-mono text-xs">#{String(order.id).padStart(6, "0")}</TableCell>
-                      <TableCell className="font-medium">{order.propertyName}</TableCell>
-                      <TableCell className="text-sm">{format(new Date(order.createdAt), "MMM d, yyyy")}</TableCell>
-                      <TableCell>
-                        <div className="text-sm max-w-[180px] truncate" title={order.items.map((i: any) => `${i.quantity}× ${i.itemName}`).join(", ")}>
-                          {order.items.map((i: any) => `${i.quantity}× ${i.itemName}`).join(", ")}
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-right font-medium">${order.totalPrice.toFixed(2)}</TableCell>
-                      <TableCell>{getStatusBadge(order.status)}</TableCell>
-                      <TableCell>
+                    <div key={order.id} className="p-4 space-y-2">
+                      {/* Row 1: order # + date + total */}
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-xs text-muted-foreground">#{String(order.id).padStart(6, "0")}</span>
+                        <span className="text-xs text-muted-foreground">{format(new Date(order.createdAt), "MMM d, yyyy")}</span>
+                        <span className="font-semibold text-sm ml-auto">${parseFloat(order.totalPrice as any).toFixed(2)}</span>
+                      </div>
+                      {/* Row 2: property name */}
+                      <p className="font-medium text-sm">{order.propertyName}</p>
+                      {/* Row 3: items (wraps freely — no truncation) */}
+                      <p className="text-sm text-muted-foreground leading-snug">{itemsLabel}</p>
+                      {/* Row 4: status + invoice badge */}
+                      <div className="flex items-center gap-2 flex-wrap">
+                        {getStatusBadge(order.status)}
                         {isPaid && (
                           <span className="text-xs text-emerald-600 font-medium flex items-center gap-1">
                             <CheckCircle2 className="h-3 w-3" /> Paid
@@ -400,16 +438,13 @@ export default function Orders() {
                         {awaitingPayment && (
                           <span className="text-xs text-muted-foreground">Awaiting payment</span>
                         )}
-                        {order.status !== "delivered" && (
-                          <span className="text-xs text-muted-foreground">—</span>
-                        )}
-                      </TableCell>
-                    </TableRow>
+                      </div>
+                    </div>
                   );
-                })
-              )}
-            </TableBody>
-          </Table>
+                })}
+              </div>
+            </>
+          )}
         </CardContent>
       </Card>
     </div>
