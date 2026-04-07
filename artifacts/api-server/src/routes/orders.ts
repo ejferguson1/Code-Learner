@@ -412,6 +412,27 @@ router.patch("/orders/:id/status", async (req, res): Promise<void> => {
         .where(eq(invoicesTable.id, tab.id));
     }
 
+    // Remove [order:X] from any OTHER invoice (e.g. the draft restock invoice) so
+    // only the tab invoice is linked to this order in the orders list query.
+    const otherInvoices = await db
+      .select()
+      .from(invoicesTable)
+      .where(
+        and(
+          like(invoicesTable.notes, `%[order:${order.id}]%`),
+          not(eq(invoicesTable.id, tab.id))
+        )
+      );
+    for (const other of otherInvoices) {
+      const cleaned = (other.notes ?? "")
+        .replace(new RegExp(`\\s*\\[order:${order.id}\\]`, "g"), "")
+        .trim();
+      await db
+        .update(invoicesTable)
+        .set({ notes: cleaned || null })
+        .where(eq(invoicesTable.id, other.id));
+    }
+
   } else if (parsed.data.status === "cancelled") {
     // Release pending marketplace quantities (only if order wasn't yet delivered)
     if (existingOrder.status !== "delivered") {

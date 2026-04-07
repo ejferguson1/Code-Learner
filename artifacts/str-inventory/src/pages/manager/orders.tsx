@@ -88,11 +88,11 @@ export default function Orders() {
     return params.get("payment_success") === "1";
   });
 
-  // Derive open billing tabs from orders — group delivered, unpaid tab-linked orders by invoiceId
+  // Derive open billing tabs — group all unpaid delivered orders by invoiceId
   const openTabs = useMemo<TabSummary[]>(() => {
     const tabMap = new Map<number, TabSummary>();
     for (const order of (orders as any[]) ?? []) {
-      if (!order.isTabInvoice || !order.linkedInvoiceId) continue;
+      if (!order.linkedInvoiceId) continue;
       if (order.linkedInvoiceStatus === "paid") continue;
       if (order.status !== "delivered") continue;
 
@@ -114,11 +114,11 @@ export default function Orders() {
     return Array.from(tabMap.values());
   }, [orders]);
 
-  // Paid tabs (for receipt reference in the history)
-  const paidTabInvoiceIds = useMemo<Set<number>>(() => {
+  // Paid invoice IDs (for receipt reference in the history)
+  const paidInvoiceIds = useMemo<Set<number>>(() => {
     const s = new Set<number>();
     for (const order of (orders as any[]) ?? []) {
-      if (order.isTabInvoice && order.linkedInvoiceId && order.linkedInvoiceStatus === "paid") {
+      if (order.linkedInvoiceId && order.linkedInvoiceStatus === "paid") {
         s.add(order.linkedInvoiceId);
       }
     }
@@ -296,9 +296,8 @@ export default function Orders() {
                 </TableRow>
               ) : (
                 (orders as any[])?.map((order: any) => {
-                  const onUnpaidTab = order.isTabInvoice && order.linkedInvoiceId && order.linkedInvoiceStatus !== "paid" && order.status === "delivered";
-                  const onPaidTab = paidTabInvoiceIds.has(order.linkedInvoiceId);
-                  const isPaid = order.linkedInvoiceStatus === "paid";
+                  const isPaid = order.linkedInvoiceId && paidInvoiceIds.has(order.linkedInvoiceId);
+                  const awaitingPayment = order.status === "delivered" && order.linkedInvoiceId && !isPaid;
 
                   return (
                     <TableRow key={order.id}>
@@ -313,23 +312,12 @@ export default function Orders() {
                       <TableCell className="text-right font-medium">${order.totalPrice.toFixed(2)}</TableCell>
                       <TableCell>{getStatusBadge(order.status)}</TableCell>
                       <TableCell>
-                        {order.status === "delivered" && order.isTabInvoice && (
-                          <span className={`text-xs font-medium flex items-center gap-1 ${isPaid ? "text-emerald-600" : "text-amber-600"}`}>
-                            <Receipt className="h-3 w-3" />
-                            {isPaid ? "Paid" : "On tab"}
-                            {!isPaid && order.linkedInvoiceDueDate && (
-                              <span className="text-muted-foreground font-normal">
-                                · due {format(new Date(order.linkedInvoiceDueDate), "MMM d")}
-                              </span>
-                            )}
-                          </span>
-                        )}
-                        {order.status === "delivered" && !order.isTabInvoice && order.linkedInvoiceStatus === "paid" && (
+                        {isPaid && (
                           <span className="text-xs text-emerald-600 font-medium flex items-center gap-1">
                             <CheckCircle2 className="h-3 w-3" /> Paid
                           </span>
                         )}
-                        {order.status === "delivered" && !order.isTabInvoice && order.linkedInvoiceStatus && order.linkedInvoiceStatus !== "paid" && (
+                        {awaitingPayment && (
                           <span className="text-xs text-muted-foreground">Awaiting payment</span>
                         )}
                         {order.status !== "delivered" && (
