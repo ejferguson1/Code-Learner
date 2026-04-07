@@ -9,11 +9,8 @@ import {
   useGetMe,
   useLogout,
   useListInvitations,
-  useCreateInvitation,
-  useDeleteInvitation,
   useUpdateAdminProfile,
   useGetAdminInventoryOverview,
-  useListCleaners,
   useListProperties,
   useCreateProperty,
   useUpdateProperty,
@@ -22,9 +19,7 @@ import {
   useCreateMarketplaceItem,
   useUpdateMarketplaceItem,
   useDeleteMarketplaceItem,
-  getListInvitationsQueryKey,
   getGetAdminInventoryOverviewQueryKey,
-  getListCleanersQueryKey,
   getListPropertiesQueryKey,
   getListMarketplaceItemsQueryKey,
 } from "@workspace/api-client-react";
@@ -45,9 +40,9 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  ClipboardCheck, LogOut, Loader2, Mail, Plus, Trash2, Copy, Shield, User, Lock,
-  BarChart3, Users, AlertTriangle, CheckCircle2, Clock, Package, ChevronDown, ChevronUp,
-  Home, Key, ArrowLeft, Pencil, Building2, Search, Tag, DollarSign, Boxes, X, UserCheck,
+  ClipboardCheck, LogOut, Loader2, Plus, Trash2, Copy, Shield, User, Lock,
+  BarChart3, AlertTriangle, CheckCircle2, Clock, Package, ChevronDown, ChevronUp,
+  Home, ArrowLeft, Pencil, Building2, Search, Tag, DollarSign, Boxes, X, UserCheck,
   ClipboardList, Eye, Send, Receipt, CreditCard,
 } from "lucide-react";
 import { format, formatDistanceToNow } from "date-fns";
@@ -674,7 +669,7 @@ function PropertiesTab({ enabled, managerInvitations }: { enabled: boolean; mana
                 <div className="space-y-2">
                   <Label>Select from Invited Managers</Label>
                   {managerOptions.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">No manager invitations sent yet. Go to Invitations to add one.</p>
+                    <p className="text-sm text-muted-foreground">No manager invitations found. Send one to a manager first.</p>
                   ) : (
                     <Select value={selectedManagerEmail} onValueChange={handleSelectManager}>
                       <SelectTrigger>
@@ -1246,301 +1241,6 @@ function ProductsTab({ enabled }: { enabled: boolean }) {
   );
 }
 
-function InvitationsTab({
-  invitations,
-  invLoading,
-  enabled,
-}: {
-  invitations: any[];
-  invLoading: boolean;
-  enabled: boolean;
-}) {
-  const { toast } = useToast();
-  const queryClient = useQueryClient();
-  const createInvitation = useCreateInvitation();
-  const deleteInvitation = useDeleteInvitation();
-
-  const [newEmail, setNewEmail] = useState("");
-  const [newRole, setNewRole] = useState<"manager" | "cleaner">("manager");
-  const [filter, setFilter] = useState<"all" | "manager" | "cleaner">("all");
-
-  const handleCreate = () => {
-    if (!newEmail.trim()) {
-      toast({ title: "Email required", variant: "destructive" });
-      return;
-    }
-    createInvitation.mutate({ data: { email: newEmail.trim(), role: newRole } }, {
-      onSuccess: (inv) => {
-        setNewEmail("");
-        queryClient.invalidateQueries({ queryKey: getListInvitationsQueryKey() });
-        navigator.clipboard.writeText(getInviteLink(inv.token)).catch(() => {});
-        toast({
-          title: `${newRole === "manager" ? "Manager" : "Cleaner"} invite created!`,
-          description: "Link copied to clipboard.",
-        });
-      },
-      onError: () => toast({ title: "Failed to create invitation", variant: "destructive" }),
-    });
-  };
-
-  const handleDelete = (id: number) => {
-    deleteInvitation.mutate({ id }, {
-      onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: getListInvitationsQueryKey() });
-        toast({ title: "Invitation revoked" });
-      },
-    });
-  };
-
-  const filtered = (invitations ?? []).filter(inv =>
-    filter === "all" ? true : (inv.role ?? "manager") === filter
-  );
-
-  const managerCount = (invitations ?? []).filter(i => (i.role ?? "manager") === "manager").length;
-  const cleanerCount = (invitations ?? []).filter(i => i.role === "cleaner").length;
-
-  return (
-    <div className="space-y-5">
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Send an Invitation</CardTitle>
-          <CardDescription>
-            Managers get invite-only portal access. Cleaners can create a registered account to log inventory.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <div className="grid gap-3 sm:grid-cols-[1fr_auto_auto]">
-            <Input
-              type="email"
-              placeholder="email@example.com"
-              value={newEmail}
-              onChange={(e) => setNewEmail(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && handleCreate()}
-            />
-            <Select value={newRole} onValueChange={(v: any) => setNewRole(v)}>
-              <SelectTrigger className="w-[140px]">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="manager">
-                  <span className="flex items-center gap-2"><Home className="h-4 w-4" />Manager</span>
-                </SelectItem>
-                <SelectItem value="cleaner">
-                  <span className="flex items-center gap-2"><Key className="h-4 w-4" />Cleaner</span>
-                </SelectItem>
-              </SelectContent>
-            </Select>
-            <Button onClick={handleCreate} disabled={createInvitation.isPending} className="gap-2">
-              {createInvitation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
-              Send Invite
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader className="pb-3">
-          <div className="flex items-center justify-between flex-wrap gap-2">
-            <div>
-              <CardTitle className="text-base">All Invitations</CardTitle>
-              <CardDescription className="mt-0.5">
-                {managerCount} manager{managerCount !== 1 ? "s" : ""} · {cleanerCount} cleaner{cleanerCount !== 1 ? "s" : ""}
-              </CardDescription>
-            </div>
-            <div className="flex rounded-lg border p-1 gap-1 text-sm">
-              {(["all", "manager", "cleaner"] as const).map(f => (
-                <button
-                  key={f}
-                  onClick={() => setFilter(f)}
-                  className={`px-3 py-1 rounded-md font-medium capitalize transition-colors ${filter === f ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
-                >
-                  {f}
-                </button>
-              ))}
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent className="p-0">
-          {invLoading ? (
-            <div className="p-6 space-y-3">
-              <Skeleton className="h-10 w-full" />
-              <Skeleton className="h-10 w-full" />
-            </div>
-          ) : filtered.length === 0 ? (
-            <div className="p-8 text-center">
-              <Mail className="h-8 w-8 text-muted-foreground mx-auto mb-2 opacity-40" />
-              <p className="text-sm text-muted-foreground">No invitations yet.</p>
-            </div>
-          ) : (
-            <>
-              {/* Desktop table */}
-              <div className="hidden md:block">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Email</TableHead>
-                      <TableHead>Role</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead>Sent</TableHead>
-                      <TableHead className="text-right">Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {filtered.map((inv) => (
-                      <TableRow key={inv.id}>
-                        <TableCell className="font-medium">{inv.email}</TableCell>
-                        <TableCell>
-                          {(inv.role ?? "manager") === "cleaner" ? (
-                            <Badge variant="outline" className="gap-1"><Key className="h-3 w-3" />Cleaner</Badge>
-                          ) : (
-                            <Badge variant="outline" className="gap-1"><Home className="h-3 w-3" />Manager</Badge>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          {inv.used ? (
-                            <Badge className="bg-emerald-600 hover:bg-emerald-700 gap-1"><CheckCircle2 className="h-3 w-3" />Used</Badge>
-                          ) : (
-                            <Badge variant="secondary">Pending</Badge>
-                          )}
-                        </TableCell>
-                        <TableCell className="text-muted-foreground text-sm">
-                          {format(new Date(inv.createdAt), "MMM d, yyyy")}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <div className="flex items-center justify-end gap-1">
-                            <Button variant="ghost" size="sm" className="gap-1.5 text-xs" onClick={() => { navigator.clipboard.writeText(getInviteLink(inv.token)); toast({ title: "Link copied!" }); }}>
-                              <Copy className="h-3.5 w-3.5" />Copy Link
-                            </Button>
-                            <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" onClick={() => handleDelete(inv.id)}>
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </Button>
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-
-              {/* Mobile card list */}
-              <div className="md:hidden divide-y">
-                {filtered.map((inv) => (
-                  <div key={inv.id} className="p-4 space-y-2">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="font-medium text-sm break-all">{inv.email}</p>
-                        <div className="flex items-center gap-2 mt-1 flex-wrap">
-                          {(inv.role ?? "manager") === "cleaner" ? (
-                            <Badge variant="outline" className="gap-1 text-xs"><Key className="h-2.5 w-2.5" />Cleaner</Badge>
-                          ) : (
-                            <Badge variant="outline" className="gap-1 text-xs"><Home className="h-2.5 w-2.5" />Manager</Badge>
-                          )}
-                          {inv.used ? (
-                            <Badge className="bg-emerald-600 gap-1 text-xs"><CheckCircle2 className="h-2.5 w-2.5" />Used</Badge>
-                          ) : (
-                            <Badge variant="secondary" className="text-xs">Pending</Badge>
-                          )}
-                        </div>
-                      </div>
-                      <span className="text-xs text-muted-foreground whitespace-nowrap flex-shrink-0">
-                        {format(new Date(inv.createdAt), "MMM d, yy")}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <Button variant="outline" size="sm" className="gap-1 text-xs h-7" onClick={() => { navigator.clipboard.writeText(getInviteLink(inv.token)); toast({ title: "Link copied!" }); }}>
-                        <Copy className="h-3 w-3" />Copy Link
-                      </Button>
-                      <Button variant="outline" size="sm" className="text-destructive border-destructive/30 h-7 px-2" onClick={() => handleDelete(inv.id)}>
-                        <Trash2 className="h-3 w-3" />
-                      </Button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
-        </CardContent>
-      </Card>
-    </div>
-  );
-}
-
-function TeamTab({ enabled }: { enabled: boolean }) {
-  const { data: cleaners, isLoading } = useListCleaners({ query: { enabled } });
-
-  if (isLoading) {
-    return <div className="space-y-3">{[1, 2, 3].map(i => <Skeleton key={i} className="h-14 w-full" />)}</div>;
-  }
-
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-base flex items-center gap-2">
-          <Users className="h-4 w-4" />
-          Registered Cleaners
-        </CardTitle>
-        <CardDescription>
-          Cleaners who have set up accounts via invite links. They can log in with a username and password.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="p-0">
-        {!cleaners || cleaners.length === 0 ? (
-          <div className="p-8 text-center">
-            <Users className="h-8 w-8 text-muted-foreground mx-auto mb-2 opacity-40" />
-            <p className="text-sm text-muted-foreground">No registered cleaners yet.</p>
-            <p className="text-xs text-muted-foreground mt-1">
-              Send cleaner invites to let them create accounts.
-            </p>
-          </div>
-        ) : (
-          <>
-            {/* Desktop table */}
-            <div className="hidden md:block">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Name</TableHead>
-                    <TableHead>Username</TableHead>
-                    <TableHead>Email</TableHead>
-                    <TableHead>Joined</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {cleaners.map((c) => (
-                    <TableRow key={c.id}>
-                      <TableCell className="font-medium">{c.name}</TableCell>
-                      <TableCell className="text-muted-foreground font-mono text-sm">@{c.username}</TableCell>
-                      <TableCell className="text-muted-foreground">{c.email ?? "—"}</TableCell>
-                      <TableCell className="text-muted-foreground text-sm">
-                        {format(new Date(c.createdAt), "MMM d, yyyy")}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-
-            {/* Mobile card list */}
-            <div className="md:hidden divide-y">
-              {cleaners.map((c) => (
-                <div key={c.id} className="p-4 flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="font-medium text-sm">{c.name}</p>
-                    <p className="text-xs text-muted-foreground font-mono mt-0.5">@{c.username}</p>
-                    {c.email && <p className="text-xs text-muted-foreground mt-0.5 break-all">{c.email}</p>}
-                  </div>
-                  <span className="text-xs text-muted-foreground whitespace-nowrap flex-shrink-0">
-                    {format(new Date(c.createdAt), "MMM d, yy")}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </>
-        )}
-      </CardContent>
-    </Card>
-  );
-}
 
 function previewAs(role: "cleaner" | "manager", setLocation: (path: string) => void) {
   sessionStorage.setItem("admin_preview", "true");
@@ -1557,7 +1257,7 @@ export default function AdminDashboard() {
   const [activeTab, setActiveTab] = useState("inventory");
 
   const { data: me, isLoading: meLoading } = useGetMe();
-  const { data: invitations, isLoading: invLoading } = useListInvitations({
+  const { data: invitations } = useListInvitations({
     query: { enabled: !!me?.authenticated },
   });
 
@@ -1689,14 +1389,6 @@ export default function AdminDashboard() {
                 <Package className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                 Products
               </TabsTrigger>
-              <TabsTrigger value="invitations" className="gap-1.5 text-xs sm:text-sm px-2.5 sm:px-4 whitespace-nowrap">
-                <Mail className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                Invitations
-              </TabsTrigger>
-              <TabsTrigger value="team" className="gap-1.5 text-xs sm:text-sm px-2.5 sm:px-4 whitespace-nowrap">
-                <Users className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                Team
-              </TabsTrigger>
               <TabsTrigger value="orders" className="gap-1.5 text-xs sm:text-sm px-2.5 sm:px-4 whitespace-nowrap">
                 <Package className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                 Orders
@@ -1726,18 +1418,6 @@ export default function AdminDashboard() {
 
           <TabsContent value="products" className="mt-6">
             <ProductsTab enabled={!!me?.authenticated} />
-          </TabsContent>
-
-          <TabsContent value="invitations" className="mt-6">
-            <InvitationsTab
-              invitations={invitations ?? []}
-              invLoading={invLoading}
-              enabled={!!me?.authenticated}
-            />
-          </TabsContent>
-
-          <TabsContent value="team" className="mt-6">
-            <TeamTab enabled={!!me?.authenticated} />
           </TabsContent>
 
           <TabsContent value="orders" className="mt-6">

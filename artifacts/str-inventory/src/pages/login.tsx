@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useLocation } from "wouter";
-import { useAdminLogin, useCleanerLogin } from "@workspace/api-client-react";
+import { useAdminLogin } from "@workspace/api-client-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -8,11 +8,11 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { useToast } from "@/hooks/use-toast";
 import { useRole } from "@/hooks/use-role";
 import {
-  ClipboardCheck, CheckCircle2, Key, Home, Shield, ArrowRight, Loader2, Lock, Eye, EyeOff,
-  HelpCircle, Mail, UserCheck,
+  ClipboardCheck, CheckCircle2, Home, Shield, ArrowRight, Loader2, Lock, Eye, EyeOff,
+  HelpCircle, Mail,
 } from "lucide-react";
 
-type Tab = "cleaner" | "manager" | "admin";
+type Tab = "manager" | "admin";
 
 const FEATURES = [
   "Log amenity stock during every clean",
@@ -42,41 +42,11 @@ function ForgotCredentialsDialog({
             <DialogTitle className="text-base">Forgot your credentials?</DialogTitle>
           </div>
           <DialogDescription className="text-sm text-left">
-            {tab === "cleaner"
-              ? "Your login details are managed by your administrator."
-              : "Admin credentials can be updated from inside the admin panel."}
+            {tab === "admin"
+              ? "Admin credentials can be updated from inside the admin panel."
+              : "Manager access uses a one-time invite link from your administrator."}
           </DialogDescription>
         </DialogHeader>
-
-        {tab === "cleaner" && (
-          <div className="space-y-3 pt-1">
-            <div className="rounded-lg border bg-muted/30 p-4 space-y-3">
-              <div className="flex items-start gap-3">
-                <div className="p-1.5 rounded-full bg-blue-100 flex-shrink-0 mt-0.5">
-                  <Mail className="h-3.5 w-3.5 text-blue-600" />
-                </div>
-                <div>
-                  <p className="text-sm font-medium">Contact your administrator</p>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    Ask your admin to reset your password or remind you of your username. They can update your credentials directly from the Admin Panel.
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-start gap-3">
-                <div className="p-1.5 rounded-full bg-emerald-100 flex-shrink-0 mt-0.5">
-                  <UserCheck className="h-3.5 w-3.5 text-emerald-600" />
-                </div>
-                <div>
-                  <p className="text-sm font-medium">New to SupplyTrack?</p>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    If you haven't been set up yet, ask your admin for a cleaner invite link to create your account.
-                  </p>
-                </div>
-              </div>
-            </div>
-            <Button className="w-full" onClick={onClose}>Got it</Button>
-          </div>
-        )}
 
         {tab === "admin" && (
           <div className="space-y-3 pt-1">
@@ -136,42 +106,16 @@ export default function LoginPage() {
   const { setRole } = useRole();
   const { toast } = useToast();
 
-  const [tab, setTab] = useState<Tab>("cleaner");
-  const [cleanerUsername, setCleanerUsername] = useState("");
-  const [cleanerPassword, setCleanerPassword] = useState("");
+  const [tab, setTab] = useState<Tab>("manager");
   const [inviteCode, setInviteCode] = useState("");
   const [adminUsername, setAdminUsername] = useState("");
   const [adminPassword, setAdminPassword] = useState("");
   const [showAdminPw, setShowAdminPw] = useState(false);
-  const [showCleanerPw, setShowCleanerPw] = useState(false);
   const [forgotOpen, setForgotOpen] = useState(false);
 
   const adminLogin = useAdminLogin();
-  const cleanerLogin = useCleanerLogin();
 
   const managerAlreadyVerified = localStorage.getItem("manager_verified") === "true";
-
-  const handleCleanerLogin = (e: React.FormEvent) => {
-    e.preventDefault();
-    cleanerLogin.mutate(
-      { data: { username: cleanerUsername, password: cleanerPassword } },
-      {
-        onSuccess: (data) => {
-          if (data.success && data.cleaner) {
-            setRole("cleaner");
-            localStorage.setItem("cleaner_name", data.cleaner.name);
-            localStorage.setItem("cleaner_username", data.cleaner.username);
-            setLocation("/cleaner");
-          } else {
-            toast({ title: "Login failed", description: data.message, variant: "destructive" });
-          }
-        },
-        onError: () => {
-          toast({ title: "Login failed", description: "Invalid username or password.", variant: "destructive" });
-        },
-      }
-    );
-  };
 
   const handleManagerLogin = (e: React.FormEvent) => {
     e.preventDefault();
@@ -206,8 +150,7 @@ export default function LoginPage() {
     );
   };
 
-  const tabs: { id: Tab; label: string; icon: typeof Key }[] = [
-    { id: "cleaner", label: "Cleaner", icon: Key },
+  const tabs: { id: Tab; label: string; icon: typeof Home }[] = [
     { id: "manager", label: "Manager", icon: Home },
     { id: "admin", label: "Admin", icon: Shield },
   ];
@@ -285,64 +228,6 @@ export default function LoginPage() {
               </button>
             ))}
           </div>
-
-          {/* ── Cleaner ── */}
-          {tab === "cleaner" && (
-            <form onSubmit={handleCleanerLogin} className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="cleanerUsername">Username</Label>
-                <Input
-                  id="cleanerUsername"
-                  placeholder="your-username"
-                  value={cleanerUsername}
-                  onChange={e => setCleanerUsername(e.target.value)}
-                  className="h-11"
-                  autoComplete="username"
-                  autoFocus
-                />
-              </div>
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <Label htmlFor="cleanerPw">Password</Label>
-                  <button
-                    type="button"
-                    onClick={() => setForgotOpen(true)}
-                    className="text-xs text-primary hover:underline"
-                  >
-                    Forgot credentials?
-                  </button>
-                </div>
-                <div className="relative">
-                  <Input
-                    id="cleanerPw"
-                    type={showCleanerPw ? "text" : "password"}
-                    placeholder="••••••••"
-                    value={cleanerPassword}
-                    onChange={e => setCleanerPassword(e.target.value)}
-                    className="h-11 pr-10"
-                    autoComplete="current-password"
-                  />
-                  <button
-                    type="button"
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                    onClick={() => setShowCleanerPw(v => !v)}
-                    tabIndex={-1}
-                  >
-                    {showCleanerPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  </button>
-                </div>
-              </div>
-              <Button type="submit" className="w-full h-11 text-base font-medium" disabled={cleanerLogin.isPending}>
-                {cleanerLogin.isPending
-                  ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Signing in...</>
-                  : <><ArrowRight className="mr-2 h-4 w-4" />Sign In</>
-                }
-              </Button>
-              <p className="text-center text-xs text-muted-foreground">
-                Don't have an account? Ask your admin for a cleaner invite.
-              </p>
-            </form>
-          )}
 
           {/* ── Manager ── */}
           {tab === "manager" && (
@@ -456,7 +341,7 @@ export default function LoginPage() {
           )}
 
           <p className="text-center text-xs text-muted-foreground mt-8">
-            Manager & cleaner access requires an invitation from your admin.
+            Manager access requires an invitation from your admin.
           </p>
         </div>
       </div>
