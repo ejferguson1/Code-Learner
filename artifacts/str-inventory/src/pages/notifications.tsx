@@ -113,6 +113,7 @@ export function RestockDetailDialog({
         if (notif.id) markRead.mutate({ id: notif.id });
         invalidate();
         setAccepting(false);
+        handleClose();
         toast({
           title: "Restock accepted!",
           description: "We'll get your supplies delivered. You can pay the invoice from your Orders page once delivered.",
@@ -409,13 +410,21 @@ export default function Notifications() {
       </div>
 
       <div className="space-y-3">
-        {notifications?.length === 0 ? (
-          <div className="text-center py-16 border rounded-lg bg-card text-muted-foreground">
-            <Bell className="h-12 w-12 mx-auto mb-4 opacity-20" />
-            <p>You're all caught up!</p>
-          </div>
-        ) : (
-          notifications?.map((notif) => {
+        {(() => {
+          const visible = (notifications ?? []).filter((notif: any) => {
+            if (notif.type !== "restock_request") return true;
+            const status = notif.invoiceStatus;
+            return status === "draft" || status == null;
+          });
+          if (visible.length === 0) {
+            return (
+              <div className="text-center py-16 border rounded-lg bg-card text-muted-foreground">
+                <Bell className="h-12 w-12 mx-auto mb-4 opacity-20" />
+                <p>You're all caught up!</p>
+              </div>
+            );
+          }
+          return visible.map((notif: any) => {
             if (notif.type === "restock_request") {
               return (
                 <RestockInvoiceCard
@@ -461,8 +470,8 @@ export default function Notifications() {
                 </CardContent>
               </Card>
             );
-          })
-        )}
+          });
+        })()}
       </div>
     </div>
   );
