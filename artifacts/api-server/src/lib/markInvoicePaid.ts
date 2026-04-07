@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { eq, sql, like } from "drizzle-orm";
 import {
   db, invoicesTable, invoiceItemsTable, propertiesTable,
   marketplaceItemsTable, notificationsTable, amenitiesTable,
@@ -14,6 +14,15 @@ export async function markInvoicePaid(invoiceId: number): Promise<void> {
   await db.update(invoicesTable).set({ status: "paid" }).where(eq(invoicesTable.id, invoiceId));
   logger.info({ invoiceId }, "Invoice marked as paid");
 
+  // If this invoice is linked to an order, inventory was already handled when the order was
+  // marked as delivered. No further stock or inventory-log changes are needed here.
+  const orderLinkMatch = invoice.notes?.match(/\[order:(\d+)\]/);
+  if (orderLinkMatch) {
+    logger.info({ invoiceId, orderId: orderLinkMatch[1] }, "Invoice linked to order — skipping inventory update (handled at delivery)");
+    return;
+  }
+
+  // Standalone invoice (no linked order) — apply stock/inventory updates now.
   const [prop] = await db.select().from(propertiesTable).where(eq(propertiesTable.id, invoice.propertyId));
 
   const invoiceItems = await db.select().from(invoiceItemsTable).where(eq(invoiceItemsTable.invoiceId, invoiceId));
@@ -73,12 +82,5 @@ export async function markInvoicePaid(invoiceId: number): Promise<void> {
       message: `Restock for ${prop.name} marked as paid. Inventory updated: ${itemNames}`,
       propertyId: invoice.propertyId,
     });
-  }
-
-  const orderLinkMatch = invoice.notes?.match(/\[order:(\d+)\]/);
-  if (orderLinkMatch) {
-    const linkedOrderId = parseInt(orderLinkMatch[1]);
-    await db.update(ordersTable).set({ status: "delivered" }).where(eq(ordersTable.id, linkedOrderId));
-    logger.info({ linkedOrderId }, "Linked order auto-delivered");
   }
 }

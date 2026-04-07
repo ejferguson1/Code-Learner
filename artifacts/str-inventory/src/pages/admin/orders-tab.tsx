@@ -47,17 +47,22 @@ function OrderStatusBadge({ status }: { status: string }) {
   }
 }
 
-function OrderRow({ order, onConfirm, confirming }: {
+function OrderRow({ order, onConfirm, onDeliver, confirming, delivering }: {
   order: any;
   onConfirm: (id: number) => void;
+  onDeliver: (id: number) => void;
   confirming: boolean;
+  delivering: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
   const isPending = order.status === "pending";
+  const isConfirmed = order.status === "confirmed";
 
   return (
-    <div className={`border rounded-lg bg-card overflow-hidden transition-all ${isPending ? "border-yellow-200 bg-yellow-50/20" : ""}`}>
-      {/* Header row */}
+    <div className={`border rounded-lg bg-card overflow-hidden transition-all ${
+      isPending ? "border-yellow-200 bg-yellow-50/20" :
+      isConfirmed ? "border-blue-100" : ""
+    }`}>
       <div
         className="flex items-center gap-3 px-4 py-3 cursor-pointer hover:bg-muted/30 transition-colors"
         onClick={() => setExpanded(e => !e)}
@@ -85,7 +90,7 @@ function OrderRow({ order, onConfirm, confirming }: {
           </p>
         </div>
 
-        <div className="flex items-center gap-3 flex-shrink-0">
+        <div className="flex items-center gap-2 flex-shrink-0">
           <p className="text-sm font-semibold">${order.totalPrice?.toFixed(2)}</p>
 
           {isPending && (
@@ -100,6 +105,18 @@ function OrderRow({ order, onConfirm, confirming }: {
             </Button>
           )}
 
+          {isConfirmed && (
+            <Button
+              size="sm"
+              className="gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white h-8 text-xs"
+              disabled={delivering}
+              onClick={e => { e.stopPropagation(); onDeliver(order.id); }}
+            >
+              {delivering ? <Loader2 className="h-3 w-3 animate-spin" /> : <Truck className="h-3 w-3" />}
+              Mark Delivered
+            </Button>
+          )}
+
           {expanded
             ? <ChevronUp className="h-4 w-4 text-muted-foreground" />
             : <ChevronDown className="h-4 w-4 text-muted-foreground" />
@@ -107,7 +124,6 @@ function OrderRow({ order, onConfirm, confirming }: {
         </div>
       </div>
 
-      {/* Expanded items */}
       {expanded && (
         <div className="px-4 pb-3 border-t bg-muted/10">
           <div className="pt-3 space-y-1.5">
@@ -127,6 +143,16 @@ function OrderRow({ order, onConfirm, confirming }: {
               <span>Total</span>
               <span>${order.totalPrice?.toFixed(2)}</span>
             </div>
+            {order.linkedInvoiceStatus && (
+              <p className="text-[11px] text-muted-foreground">
+                Invoice: <span className={`font-medium ${order.linkedInvoiceStatus === "paid" ? "text-emerald-600" : "text-amber-600"}`}>
+                  {order.linkedInvoiceStatus === "paid" ? "Paid" :
+                   order.linkedInvoiceStatus === "approved" ? "Awaiting payment" :
+                   order.linkedInvoiceStatus === "draft" ? "Pending acceptance" :
+                   order.linkedInvoiceStatus}
+                </span>
+              </p>
+            )}
             <p className="text-[11px] text-muted-foreground pt-1">
               Placed {format(new Date(order.createdAt), "MMM d, yyyy 'at' h:mm a")}
             </p>
@@ -147,6 +173,7 @@ export function OrdersTab({ enabled }: { enabled: boolean }) {
 
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [confirmingId, setConfirmingId] = useState<number | null>(null);
+  const [deliveringId, setDeliveringId] = useState<number | null>(null);
 
   const handleConfirm = (id: number) => {
     setConfirmingId(id);
@@ -159,6 +186,21 @@ export function OrdersTab({ enabled }: { enabled: boolean }) {
         },
         onError: () => toast({ title: "Failed to confirm order", variant: "destructive" }),
         onSettled: () => setConfirmingId(null),
+      }
+    );
+  };
+
+  const handleDeliver = (id: number) => {
+    setDeliveringId(id);
+    updateStatus.mutate(
+      { id, data: { status: "delivered" } },
+      {
+        onSuccess: () => {
+          queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
+          toast({ title: "Order marked as delivered", description: "Inventory updated. Manager can now pay the invoice." });
+        },
+        onError: () => toast({ title: "Failed to mark as delivered", variant: "destructive" }),
+        onSettled: () => setDeliveringId(null),
       }
     );
   };
@@ -185,7 +227,6 @@ export function OrdersTab({ enabled }: { enabled: boolean }) {
 
   return (
     <div className="space-y-5">
-      {/* Summary cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <Card>
           <CardContent className="pt-4 pb-4">
@@ -230,12 +271,11 @@ export function OrdersTab({ enabled }: { enabled: boolean }) {
                 All Orders
               </CardTitle>
               <CardDescription className="mt-0.5">
-                Confirm pending orders to let managers know their supply request is being processed.
+                Confirm pending orders, then mark them as delivered once supplies are dropped off.
               </CardDescription>
             </div>
           </div>
 
-          {/* Filter pills */}
           <div className="flex flex-wrap gap-1.5 mt-3">
             {filters.map(f => (
               <button
@@ -281,7 +321,9 @@ export function OrdersTab({ enabled }: { enabled: boolean }) {
                   key={order.id}
                   order={order}
                   onConfirm={handleConfirm}
+                  onDeliver={handleDeliver}
                   confirming={confirmingId === order.id}
+                  delivering={deliveringId === order.id}
                 />
               ))}
             </div>

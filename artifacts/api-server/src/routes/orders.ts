@@ -83,9 +83,17 @@ router.get("/orders", async (req, res): Promise<void> => {
       .innerJoin(marketplaceItemsTable, eq(orderItemsTable.marketplaceItemId, marketplaceItemsTable.id))
       .where(eq(orderItemsTable.orderId, order.id));
 
+    const [linkedInvoice] = await db
+      .select({ id: invoicesTable.id, status: invoicesTable.status })
+      .from(invoicesTable)
+      .where(like(invoicesTable.notes, `%[order:${order.id}]%`))
+      .limit(1);
+
     return {
       ...order,
       totalPrice: parseFloat(order.totalPrice as unknown as string),
+      linkedInvoiceId: linkedInvoice?.id ?? null,
+      linkedInvoiceStatus: linkedInvoice?.status ?? null,
       items: items.map(i => ({
         marketplaceItemId: i.marketplaceItemId,
         itemName: i.itemName,
@@ -225,25 +233,15 @@ router.patch("/orders/:id/status", async (req, res): Promise<void> => {
     .where(eq(orderItemsTable.orderId, order.id));
 
   if (parsed.data.status === "delivered") {
-    // Check if a linked invoice is already paid — if so, skip stock deduction (invoice paid already handled it)
-    const [linkedPaidInvoice] = await db
-      .select({ id: invoicesTable.id })
-      .from(invoicesTable)
-      .where(like(invoicesTable.notes, `[order:${order.id}]`))
-      .limit(1);
-    const invoiceAlreadyPaid = linkedPaidInvoice !== undefined;
-
-    if (!invoiceAlreadyPaid) {
-      for (const item of orderItems) {
-        const [mItem] = await db.select().from(marketplaceItemsTable).where(eq(marketplaceItemsTable.id, item.marketplaceItemId));
-        if (mItem && mItem.stockQuantity !== null) {
-          const newPending = Math.max(0, (mItem.pendingQuantity ?? 0) - item.quantity);
-          const newStock = Math.max(0, mItem.stockQuantity - item.quantity);
-          await db
-            .update(marketplaceItemsTable)
-            .set({ pendingQuantity: newPending, stockQuantity: newStock })
-            .where(eq(marketplaceItemsTable.id, item.marketplaceItemId));
-        }
+    for (const item of orderItems) {
+      const [mItem] = await db.select().from(marketplaceItemsTable).where(eq(marketplaceItemsTable.id, item.marketplaceItemId));
+      if (mItem && mItem.stockQuantity !== null) {
+        const newPending = Math.max(0, (mItem.pendingQuantity ?? 0) - item.quantity);
+        const newStock = Math.max(0, mItem.stockQuantity - item.quantity);
+        await db
+          .update(marketplaceItemsTable)
+          .set({ pendingQuantity: newPending, stockQuantity: newStock })
+          .where(eq(marketplaceItemsTable.id, item.marketplaceItemId));
       }
     }
 

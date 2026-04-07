@@ -17,7 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import {
   Bell, Package, AlertTriangle, CheckCircle2, Clock, ArrowLeft,
-  Send, Loader2, X, ShoppingCart, ChevronRight, CreditCard, AlertCircle,
+  Send, Loader2, X, ShoppingCart, ChevronRight,
 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -25,26 +25,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { Link } from "wouter";
 import { useRole } from "@/hooks/use-role";
-
-async function createStripeCheckout(invoiceId: number): Promise<string> {
-  const origin = window.location.origin;
-  const base = import.meta.env.BASE_URL?.replace(/\/$/, "") ?? "";
-  const successUrl = `${origin}${base}/notifications?payment_success=1`;
-  const cancelUrl = `${origin}${base}/notifications`;
-
-  const res = await fetch(`/api/stripe/invoices/${invoiceId}/checkout`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    credentials: "include",
-    body: JSON.stringify({ successUrl, cancelUrl }),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.error || "Failed to create payment session");
-  }
-  const data = await res.json();
-  return data.url;
-}
 
 function RestockDetailDialog({
   notif,
@@ -60,8 +40,7 @@ function RestockDetailDialog({
   const approveInvoice = usePostManagerInvoicesIdApprove();
   const declineInvoice = usePostManagerInvoicesIdDecline();
 
-  const [redirecting, setRedirecting] = useState(false);
-  const [stripeError, setStripeError] = useState("");
+  const [accepting, setAccepting] = useState(false);
 
   const { data: invoices } = useGetManagerInvoices(
     { propertyId: notif.propertyId },
@@ -82,8 +61,7 @@ function RestockDetailDialog({
   };
 
   const handleClose = () => {
-    setRedirecting(false);
-    setStripeError("");
+    setAccepting(false);
     onClose();
   };
 
@@ -102,24 +80,22 @@ function RestockDetailDialog({
     });
   };
 
-  const handlePayWithStripe = () => {
+  const handleAccept = () => {
     if (!notif.invoiceId) return;
-    setRedirecting(true);
-    setStripeError("");
+    setAccepting(true);
     approveInvoice.mutate({ id: notif.invoiceId }, {
-      onSuccess: async () => {
+      onSuccess: () => {
+        if (notif.id) markRead.mutate({ id: notif.id });
         invalidate();
-        try {
-          const url = await createStripeCheckout(notif.invoiceId);
-          window.location.href = url;
-        } catch (err: any) {
-          setRedirecting(false);
-          setStripeError(err.message || "Payment setup failed. Contact admin.");
-        }
+        setAccepting(false);
+        toast({
+          title: "Restock accepted!",
+          description: "We'll get your supplies delivered. You can pay the invoice from your Orders page once delivered.",
+        });
       },
       onError: () => {
-        setRedirecting(false);
-        toast({ title: "Failed to approve restock", variant: "destructive" });
+        setAccepting(false);
+        toast({ title: "Failed to accept restock", variant: "destructive" });
       },
     });
   };
@@ -131,10 +107,10 @@ function RestockDetailDialog({
       <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <div className="flex items-center gap-3 mb-1">
-            <div className={`p-2 rounded-full flex-shrink-0 ${redirecting ? "bg-primary/10" : isApproved ? "bg-emerald-100" : isRejected ? "bg-muted" : "bg-amber-100"}`}>
-              {redirecting
-                ? <Loader2 className="h-4 w-4 text-primary animate-spin" />
-                : isApproved
+            <div className={`p-2 rounded-full flex-shrink-0 ${
+              isApproved ? "bg-emerald-100" : isRejected ? "bg-muted" : "bg-amber-100"
+            }`}>
+              {isApproved
                 ? <CheckCircle2 className="h-4 w-4 text-emerald-600" />
                 : isRejected
                 ? <X className="h-4 w-4 text-muted-foreground" />
@@ -143,7 +119,7 @@ function RestockDetailDialog({
             </div>
             <div className="min-w-0">
               <DialogTitle className="text-base leading-snug">
-                {redirecting ? "Redirecting to Payment…" : `Low Stock Alert — ${notif.propertyName}`}
+                {`Low Stock Alert — ${notif.propertyName}`}
               </DialogTitle>
               <DialogDescription className="text-xs mt-0.5">
                 {formatDistanceToNow(new Date(notif.createdAt), { addSuffix: true })}
@@ -152,115 +128,99 @@ function RestockDetailDialog({
           </div>
         </DialogHeader>
 
-        {/* Redirecting */}
-        {redirecting && (
-          <div className="flex flex-col items-center justify-center py-8 text-center space-y-3">
-            <Loader2 className="h-8 w-8 animate-spin text-primary" />
-            <p className="text-sm font-medium">Approving restock and setting up payment…</p>
-            <p className="text-xs text-muted-foreground">You'll be taken to Stripe to complete your purchase securely.</p>
-          </div>
-        )}
+        <div className="space-y-4">
+          {isApproved && (
+            <Badge className="gap-1 bg-emerald-100 text-emerald-700 border-emerald-200 border">
+              <CheckCircle2 className="h-3 w-3" /> Restock Accepted
+            </Badge>
+          )}
+          {isRejected && (
+            <Badge variant="outline" className="gap-1 text-muted-foreground">
+              <X className="h-3 w-3" /> Declined
+            </Badge>
+          )}
 
-        {/* Review */}
-        {!redirecting && (
-          <div className="space-y-4">
-            {isApproved && (
-              <Badge className="gap-1 bg-emerald-100 text-emerald-700 border-emerald-200 border">
-                <CheckCircle2 className="h-3 w-3" /> Restock Accepted
-              </Badge>
-            )}
-            {isRejected && (
-              <Badge variant="outline" className="gap-1 text-muted-foreground">
-                <X className="h-3 w-3" /> Declined
-              </Badge>
-            )}
+          {!isApproved && !isRejected && (
+            <p className="text-sm text-muted-foreground">The following items are running low at this property.</p>
+          )}
 
-            {!isApproved && !isRejected && (
-              <p className="text-sm text-muted-foreground">The following items are running low at this property.</p>
-            )}
-
-            {invoice ? (
-              <div className="rounded-lg border overflow-hidden divide-y">
-                {invoice.items.map((item: any, i: number) => {
-                  const unitPrice = parseFloat(item.unitPrice ?? 0);
-                  const lineTotal = unitPrice > 0 ? unitPrice * item.qty : null;
-                  return (
-                    <div key={i} className="flex items-center justify-between px-3 py-2.5 bg-card text-sm">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <Package className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0" />
-                        <div className="min-w-0">
-                          <p className="font-medium truncate">{item.amenityName}</p>
-                          <p className="text-[11px] text-muted-foreground">
-                            Qty: {item.qty}{unitPrice > 0 ? ` · $${unitPrice.toFixed(2)} ea` : ""}
-                          </p>
-                        </div>
+          {invoice ? (
+            <div className="rounded-lg border overflow-hidden divide-y">
+              {invoice.items.map((item: any, i: number) => {
+                const unitPrice = parseFloat(item.unitPrice ?? 0);
+                const lineTotal = unitPrice > 0 ? unitPrice * item.qty : null;
+                return (
+                  <div key={i} className="flex items-center justify-between px-3 py-2.5 bg-card text-sm">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Package className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0" />
+                      <div className="min-w-0">
+                        <p className="font-medium truncate">{item.amenityName}</p>
+                        <p className="text-[11px] text-muted-foreground">
+                          Qty: {item.qty}{unitPrice > 0 ? ` · $${unitPrice.toFixed(2)} ea` : ""}
+                        </p>
                       </div>
-                      <span className="font-semibold text-sm flex-shrink-0 ml-3">
-                        {lineTotal !== null ? `$${lineTotal.toFixed(2)}` : "—"}
-                      </span>
                     </div>
-                  );
-                })}
-                <div className="flex items-center justify-between px-3 py-2.5 bg-muted/40">
-                  <span className="text-xs font-medium text-muted-foreground">Estimated total</span>
-                  <span className="font-bold text-sm">
-                    {invoice.subtotal > 0 ? `$${parseFloat(invoice.subtotal).toFixed(2)}` : "—"}
-                  </span>
-                </div>
+                    <span className="font-semibold text-sm flex-shrink-0 ml-3">
+                      {lineTotal !== null ? `$${lineTotal.toFixed(2)}` : "—"}
+                    </span>
+                  </div>
+                );
+              })}
+              <div className="flex items-center justify-between px-3 py-2.5 bg-muted/40">
+                <span className="text-xs font-medium text-muted-foreground">Estimated total</span>
+                <span className="font-bold text-sm">
+                  {invoice.subtotal > 0 ? `$${parseFloat(invoice.subtotal).toFixed(2)}` : "—"}
+                </span>
               </div>
-            ) : (
-              <div className="rounded-lg border bg-muted/20 px-3 py-2.5">
-                <p className="text-sm whitespace-pre-line">{notif.message}</p>
-              </div>
-            )}
+            </div>
+          ) : (
+            <div className="rounded-lg border bg-muted/20 px-3 py-2.5">
+              <p className="text-sm whitespace-pre-line">{notif.message}</p>
+            </div>
+          )}
 
-            {invoice?.notes && (
-              <p className="text-xs text-muted-foreground italic px-1">Note: {invoice.notes}</p>
-            )}
+          {invoice?.notes && (
+            <p className="text-xs text-muted-foreground italic px-1">Note: {invoice.notes}</p>
+          )}
 
-            {stripeError && (
-              <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2">
-                <AlertCircle className="h-4 w-4 text-destructive mt-0.5 flex-shrink-0" />
-                <p className="text-xs text-destructive">{stripeError}</p>
-              </div>
-            )}
+          {canAct && (
+            <div className="flex flex-col gap-2 pt-1">
+              <Button
+                className="w-full gap-2 bg-primary hover:bg-primary/90 text-white"
+                onClick={handleAccept}
+                disabled={accepting || approveInvoice.isPending}
+              >
+                {accepting ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+                Accept & Schedule Restock
+              </Button>
+              <Button
+                variant="outline"
+                className="w-full gap-2 text-muted-foreground"
+                onClick={handleDecline}
+                disabled={declineInvoice.isPending}
+              >
+                {declineInvoice.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <X className="h-4 w-4" />}
+                No thanks, I'll handle it
+              </Button>
+            </div>
+          )}
 
-            {canAct && (
-              <div className="flex flex-col gap-2 pt-1">
-                <Button
-                  className="w-full gap-2 bg-primary hover:bg-primary/90 text-white"
-                  onClick={handlePayWithStripe}
-                  disabled={approveInvoice.isPending}
-                >
-                  <CreditCard className="h-4 w-4" />
-                  Pay with Stripe
-                </Button>
-                <Button
-                  variant="outline"
-                  className="w-full gap-2 text-muted-foreground"
-                  onClick={handleDecline}
-                  disabled={declineInvoice.isPending}
-                >
-                  {declineInvoice.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <X className="h-4 w-4" />}
-                  No thanks, I'll handle it
-                </Button>
-              </div>
-            )}
-
-            {isApproved && (
-              <p className="text-xs text-emerald-700 font-medium flex items-center gap-1.5">
+          {isApproved && (
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs text-emerald-700">
+              <p className="font-medium flex items-center gap-1.5 mb-1">
                 <CheckCircle2 className="h-3.5 w-3.5" />
-                You approved this restock. We'll take care of it!
+                Restock accepted — we're on it!
               </p>
-            )}
-            {isRejected && (
-              <p className="text-xs text-muted-foreground flex items-center gap-1.5">
-                <X className="h-3.5 w-3.5" />
-                You declined this restock — you'll handle it yourself.
-              </p>
-            )}
-          </div>
-        )}
+              <p className="text-emerald-600">Once supplies are delivered, you'll see a <strong>Pay Invoice</strong> button on your Orders page.</p>
+            </div>
+          )}
+          {isRejected && (
+            <p className="text-xs text-muted-foreground flex items-center gap-1.5">
+              <X className="h-3.5 w-3.5" />
+              You declined this restock — you'll handle it yourself.
+            </p>
+          )}
+        </div>
       </DialogContent>
     </Dialog>
   );
